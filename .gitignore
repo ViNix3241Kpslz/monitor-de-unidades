@@ -1,0 +1,36 @@
+# Dependências e artefatos
+node_modules/
+*.7z
+*.zip
+*.log
+*.tmp
+diagnostico.txt
+
+# Relatório de auditoria de segurança (não versionar)
+AVALIACAO-TECNICA.md
+
+# Runtime grande do Windows (baixado/embutido, nunca versionar)
+servidor/node.exe
+
+# Banco de dados, backups e recuperações (contêm dados reais)
+servidor/banco.db
+servidor/banco.db-*
+servidor/backup-*
+servidor/*.bak-*
+servidor/*.corrompido-*
+servidor/*.antigo-*
+backups/
+
+# Certificados e chaves privadas do add-in
+office-addin/certs/
+office-addin/*.pfx
+*.key
+*.pem
+
+# Ambiente e sistema
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+desktop.ini

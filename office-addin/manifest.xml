@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp
+  xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+  xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+  xsi:type="TaskPaneApp">
+
+  <Id>EC385600-8D46-4377-AEF2-6E3851FC3EC6</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>Monitor de Unidades</ProviderName>
+  <DefaultLocale>pt-BR</DefaultLocale>
+  <DisplayName DefaultValue="Monitor de Unidades" />
+  <Description DefaultValue="Importa IPs da planilha, monitora UBS, Escolas, Social e Sistemas e exporta o status de volta para o Excel." />
+  <IconUrl DefaultValue="https://localhost:3000/assets/icon-32.png" />
+  <HighResolutionIconUrl DefaultValue="https://localhost:3000/assets/icon-80.png" />
+  <SupportUrl DefaultValue="https://localhost:3000/" />
+
+  <!-- Domínios que o painel pode chamar (servidor HTTPS do add-in) -->
+  <AppDomains>
+    <AppDomain>https://localhost:3000</AppDomain>
+  </AppDomains>
+
+  <Hosts>
+    <Host Name="Workbook" />
+  </Hosts>
+
+  <Requirements>
+    <Sets DefaultMinVersion="1.1">
+      <Set Name="ExcelApi" MinVersion="1.9" />
+    </Sets>
+  </Requirements>
+
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://localhost:3000/taskpane.html" />
+  </DefaultSettings>
+
+  <Permissions>ReadWriteDocument</Permissions>
+
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Workbook">
+        <DesktopFormFactor>
+          <GetStarted>
+            <Title resid="GetStarted.Title" />
+            <Description resid="GetStarted.Desc" />
+            <LearnMoreUrl resid="GetStarted.LearnMoreUrl" />
+          </GetStarted>
+
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <CustomTab id="TabMonitorUnidades">
+              <Group id="GrpMonitorUnidades">
+                <Label resid="Group.Label" />
+
+                <Control xsi:type="Button" id="BtnImportarIPs">
+                  <Label resid="BtnImportar.Label" />
+                  <Supertip>
+                    <Title resid="BtnImportar.Title" />
+                    <Description resid="BtnImportar.Desc" />
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16" />
+                    <bt:Image size="32" resid="Icon.32" />
+                    <bt:Image size="80" resid="Icon.80" />
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <SourceLocation resid="Taskpane.Importar" />
+                  </Action>
+                </Control>
+
+                <Control xsi:type="Button" id="BtnVerificarAgora">
+                  <Label resid="BtnVerificar.Label" />
+                  <Supertip>
+                    <Title resid="BtnVerificar.Title" />
+                    <Description resid="BtnVerificar.Desc" />
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16" />
+                    <bt:Image size="32" resid="Icon.32" />
+                    <bt:Image size="80" resid="Icon.80" />
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <SourceLocation resid="Taskpane.Verificar" />
+                  </Action>
+                </Control>
+
+                <Control xsi:type="Button" id="BtnExportarStatus">
+                  <Label resid="BtnExportar.Label" />
+                  <Supertip>
+                    <Title resid="BtnExportar.Title" />
+                    <Description resid="BtnExportar.Desc" />
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16" />
+                    <bt:Image size="32" resid="Icon.32" />
+                    <bt:Image size="80" resid="Icon.80" />
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <SourceLocation resid="Taskpane.Exportar" />
+                  </Action>
+                </Control>
+              </Group>
+              <Label resid="Tab.Label" />
+            </CustomTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon.16" DefaultValue="https://localhost:3000/assets/icon-16.png" />
+        <bt:Image id="Icon.32" DefaultValue="https://localhost:3000/assets/icon-32.png" />
+        <bt:Image id="Icon.80" DefaultValue="https://localhost:3000/assets/icon-80.png" />
+      </bt:Images>
+
+      <bt:Urls>
+        <bt:Url id="Taskpane.Url" DefaultValue="https://localhost:3000/taskpane.html" />
+        <bt:Url id="Taskpane.Importar" DefaultValue="https://localhost:3000/taskpane.html?action=importar" />
+        <bt:Url id="Taskpane.Verificar" DefaultValue="https://localhost:3000/taskpane.html?action=verificar" />
+        <bt:Url id="Taskpane.Exportar" DefaultValue="https://localhost:3000/taskpane.html?action=exportar" />
+        <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="https://localhost:3000/" />
+      </bt:Urls>
+
+      <bt:ShortStrings>
+        <bt:String id="Tab.Label" DefaultValue="Monitor de Unidades" />
+        <bt:String id="Group.Label" DefaultValue="Unidades" />
+        <bt:String id="BtnImportar.Label" DefaultValue="Importar IPs" />
+        <bt:String id="BtnImportar.Title" DefaultValue="Importar IPs da planilha" />
+        <bt:String id="BtnVerificar.Label" DefaultValue="Verificar agora" />
+        <bt:String id="BtnVerificar.Title" DefaultValue="Verificar status" />
+        <bt:String id="BtnExportar.Label" DefaultValue="Exportar status" />
+        <bt:String id="BtnExportar.Title" DefaultValue="Exportar status para o Excel" />
+        <bt:String id="GetStarted.Title" DefaultValue="Monitor de Unidades" />
+      </bt:ShortStrings>
+
+      <bt:LongStrings>
+        <bt:String id="BtnImportar.Desc" DefaultValue="Lê a planilha ativa e distribui os IPs entre UBS, Escolas, Social e Sistemas." />
+        <bt:String id="BtnVerificar.Desc" DefaultValue="Executa a varredura e mostra quem está online ou offline." />
+        <bt:String id="BtnExportar.Desc" DefaultValue="Grava status, latência e horário da verificação na aba Monitoramento." />
+        <bt:String id="GetStarted.Desc" DefaultValue="Selecione a aba com a lista de IPs e clique em Importar IPs." />
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

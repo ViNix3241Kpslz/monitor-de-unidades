@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Administração — Monitor de Unidades</title>
+  <link rel="icon" href="app/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app/styles.css">
+  <link rel="stylesheet" href="app/admin.css">
+</head>
+<body class="adm">
+
+  <!-- ========================== LOGIN ========================== -->
+  <div class="login-view" id="loginView">
+    <form class="login-card" id="loginForm" autocomplete="on">
+      <div class="login-logo">🗄️</div>
+      <h1>Painel administrativo</h1>
+      <p class="login-sub">Gerencie o banco de dados, importações e configurações sensíveis do Monitor de Unidades.</p>
+      <label class="field">Senha do administrador
+        <input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" required>
+      </label>
+      <button class="btn btn-primary login-btn" type="submit" id="btnLogin">Entrar</button>
+      <p class="login-msg" id="loginMsg" hidden></p>
+      <small class="login-hint">A senha inicial é definida na instalação e deve ser trocada no primeiro acesso. Esqueceu? Rode <b>servidor\resetar-senha.bat</b>.</small>
+    </form>
+  </div>
+
+  <!-- ========================== APP ========================== -->
+  <div class="adm-app" id="adminView" hidden>
+    <header class="adm-top">
+      <div class="adm-brand">
+        <span class="adm-logo">🗄️</span>
+        <div>
+          <h1>Administração</h1>
+          <p id="admAppName">Monitor de Unidades</p>
+        </div>
+      </div>
+
+      <nav class="adm-tabs" id="admTabs">
+        <button class="adm-tab active" data-tab="overview">Visão geral</button>
+        <button class="adm-tab" data-tab="ips">Unidades e IPs</button>
+        <button class="adm-tab" data-tab="availability">Disponibilidade</button>
+        <button class="adm-tab" data-tab="import">Importar</button>
+        <button class="adm-tab" data-tab="categories">Abas</button>
+        <button class="adm-tab" data-tab="settings">Configurações</button>
+        <button class="adm-tab" data-tab="audit">Auditoria</button>
+      </nav>
+
+      <div class="adm-actions">
+        <a class="btn btn-ghost btn-sm" href="/tv.html" target="_blank" rel="noopener">Modo TV</a>
+        <a class="btn btn-ghost btn-sm" href="/relatorio.html" target="_blank" rel="noopener">Relatório</a>
+        <a class="btn btn-outline btn-sm" href="/" target="_blank" rel="noopener">Abrir monitor ↗</a>
+        <button class="btn btn-ghost btn-sm" id="btnLogout" type="button">Sair</button>
+      </div>
+    </header>
+
+    <main class="adm-main">
+
+      <!-- ------------------------- VISÃO GERAL ------------------------- -->
+      <section class="adm-panel active" data-panel="overview">
+        <div class="panel-head">
+          <div><h2>Visão geral</h2><p>Saúde do banco de dados e do servidor.</p></div>
+          <button class="btn btn-ghost btn-sm" id="btnRefreshOverview" type="button">↻ Atualizar</button>
+        </div>
+        <div class="stat-grid" id="statGrid"></div>
+        <div class="adm-cols">
+          <div class="card">
+            <h3>Distribuição por unidade</h3>
+            <div class="cat-bars" id="catBars"></div>
+          </div>
+          <div class="card">
+            <h3>Último evento</h3>
+            <div id="lastAudit" class="last-audit">—</div>
+            <h3 style="margin-top:18px">Servidor</h3>
+            <ul class="kv" id="serverKv"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ------------------------ UNIDADES E IPs ------------------------ -->
+      <section class="adm-panel" data-panel="ips">
+        <div class="panel-head">
+          <div><h2>Unidades e IPs</h2><p id="ipsCount">—</p></div>
+          <div class="panel-actions">
+            <input type="search" id="ipsSearch" placeholder="Buscar por nome, IP, telefone…" class="input-search" title="Aceita IP com ou sem pontos (ex.: 203.0.113.10 ou 203011310)">
+            <button class="btn btn-outline btn-sm" id="btnExportIps" type="button">⬇ Exportar .xlsx</button>
+            <button class="btn btn-primary btn-sm" id="btnNewIp" type="button">+ Nova unidade</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="adm-table" id="ipsTable">
+            <thead>
+              <tr><th>Unidade</th><th>IPs</th><th>Categoria</th><th>Telefone</th><th>Endereço</th><th>Observação</th><th></th></tr>
+            </thead>
+            <tbody id="ipsBody"></tbody>
+          </table>
+          <div class="table-empty" id="ipsEmpty" hidden>Nenhuma unidade cadastrada ainda.</div>
+        </div>
+      </section>
+
+      <!-- ------------------------ DISPONIBILIDADE ---------------------- -->
+      <section class="adm-panel" data-panel="availability">
+        <div class="panel-head">
+          <div><h2>Disponibilidade</h2><p>Uptime, latência e perda por unidade, calculados a partir das verificações registradas.</p></div>
+          <div class="panel-actions">
+            <select id="availRange" class="input-search compact-select">
+              <option value="24">Últimas 24 horas</option>
+              <option value="168">Últimos 7 dias</option>
+              <option value="720">Últimos 30 dias</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" id="btnRefreshAvail" type="button">↻ Atualizar</button>
+          </div>
+        </div>
+        <div class="stat-grid" id="availStats"></div>
+        <div class="table-wrap">
+          <table class="adm-table">
+            <thead>
+              <tr><th>Unidade</th><th>IP</th><th>Uptime</th><th>Latência</th><th>Perda</th><th>Verificações</th><th>Última</th><th style="width:260px">Histórico</th></tr>
+            </thead>
+            <tbody id="availBody"></tbody>
+          </table>
+          <div class="table-empty" id="availEmpty" hidden>Sem histórico ainda. Ative a <b>coleta automática</b> em Configurações ou deixe o painel principal aberto verificando os IPs.</div>
+        </div>
+
+        <div class="panel-head section-gap">
+          <div><h2 class="h2-sm">Incidentes</h2><p>Quedas detectadas após 2 falhas seguidas.</p></div>
+          <button class="btn btn-ghost btn-sm" id="btnRefreshIncidents" type="button">↻ Atualizar</button>
+        </div>
+        <div class="table-wrap">
+          <table class="adm-table">
+            <thead><tr><th>Unidade</th><th>IP</th><th>Início</th><th>Fim</th><th>Duração</th><th>Situação</th></tr></thead>
+            <tbody id="incBody"></tbody>
+          </table>
+          <div class="table-empty" id="incEmpty" hidden>Nenhum incidente no período. 🎉</div>
+        </div>
+      </section>
+
+      <!-- --------------------------- IMPORTAR -------------------------- -->
+      <section class="adm-panel" data-panel="import">
+        <div class="panel-head">
+          <div><h2>Importar lista</h2><p>Traga unidades e IPs da sua planilha direto para o banco de dados.</p></div>
+        </div>
+        <div class="card import-card">
+          <label class="dropzone" id="admDropzone">
+            <div class="dropzone-icon">📥</div>
+            <div><b>Clique para escolher</b> ou arraste a planilha aqui</div>
+            <small>.xlsx, .xls, .csv, .ods — colunas Unidade, IP, Porta, Protocolo, Rótulo, Categoria, Telefone, Endereço, Observação</small>
+            <input type="file" id="admFile" accept=".xlsx,.xls,.csv,.ods,.txt" hidden>
+          </label>
+
+          <div class="import-summary" id="importSummary" hidden></div>
+
+          <div class="import-preview" id="importPreview" hidden>
+            <div class="preview-title">Prévia <span id="admPreviewCount"></span></div>
+            <div class="table-wrap small"><table class="adm-table"><thead><tr><th>Unidade</th><th>IP</th><th>Porta</th><th>Categoria</th></tr></thead><tbody id="admPreviewBody"></tbody></table></div>
+          </div>
+
+          <div class="import-actions" id="importActions" hidden>
+            <label class="radio-line"><input type="radio" name="admMode" value="merge" checked> <span><b>Mesclar</b><small>Mantém o que já existe e adiciona/atualiza unidades e IPs da planilha.</small></span></label>
+            <label class="radio-line"><input type="radio" name="admMode" value="replace-ips"> <span><b>Substituir os IPs das categorias da planilha</b><small>Mantém as unidades, mas troca os IPs das categorias presentes na planilha.</small></span></label>
+            <label class="radio-line"><input type="radio" name="admMode" value="replace"> <span><b>Substituir tudo</b><small>Apaga unidades, IPs e histórico, deixando somente o que está na planilha.</small></span></label>
+            <button class="btn btn-primary" id="btnDoImport" type="button">Importar para o banco</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ----------------------------- ABAS ---------------------------- -->
+      <section class="adm-panel" data-panel="categories">
+        <div class="panel-head">
+          <div><h2>Abas do painel</h2><p>Crie, renomeie ou exclua as abas exibidas no monitor. Cada aba funciona como uma categoria de unidades.</p></div>
+        </div>
+
+        <div class="card">
+          <h3>Nova aba</h3>
+          <div class="field-row">
+            <label class="field">Nome da aba <input type="text" id="newCatLabel" maxlength="40" placeholder="Ex.: Switchs Gerenciáveis" autocomplete="off"></label>
+            <label class="field">Ícone <input type="text" id="newCatIcon" maxlength="4" placeholder="🔀" autocomplete="off"></label>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btnAddCategory" type="button">+ Criar aba</button>
+        </div>
+
+        <div class="table-wrap section-gap">
+          <table class="adm-table" id="catTable">
+            <thead>
+              <tr><th>Ícone</th><th>Nome da aba</th><th>Identificador</th><th>Unidades</th><th></th></tr>
+            </thead>
+            <tbody id="catBody"></tbody>
+          </table>
+        </div>
+        <p class="muted" style="margin-top:10px">Abas com unidades não podem ser excluídas — mova ou exclua as unidades antes de removê-las.</p>
+      </section>
+
+      <!-- -------------------------- CONFIGURAÇÕES ---------------------- -->
+      <section class="adm-panel" data-panel="settings">
+        <div class="panel-head">
+          <div><h2>Configurações</h2><p>Ajustes do servidor e segurança.</p></div>
+        </div>
+
+        <div class="adm-cols">
+          <div class="card">
+            <h3>Geral</h3>
+            <label class="field">Nome do sistema <input type="text" id="cfgAppName"></label>
+            <label class="field">Porta padrão dos IPs <input type="number" id="cfgDefaultPort" min="1" max="65535"></label>
+            <label class="check-line"><input type="checkbox" id="cfgAllowWrite"> Permitir que o painel principal grave no banco</label>
+            <button class="btn btn-primary btn-sm" id="btnSaveSettings" type="button">Salvar configurações</button>
+          </div>
+
+          <div class="card">
+            <h3>Segurança</h3>
+            <label class="field">Senha atual <input type="password" id="pwCurrent" autocomplete="current-password"></label>
+            <label class="field">Nova senha (mín. 6) <input type="password" id="pwNext" autocomplete="new-password"></label>
+            <label class="field">Confirmar nova senha <input type="password" id="pwConfirm" autocomplete="new-password"></label>
+            <button class="btn btn-primary btn-sm" id="btnChangePassword" type="button">Trocar senha</button>
+          </div>
+
+          <div class="card">
+            <h3>Backup</h3>
+            <p class="muted">Baixe uma cópia do banco de dados (.db) para guardar ou migrar.</p>
+            <button class="btn btn-outline btn-sm" id="btnBackup" type="button">⬇ Baixar backup</button>
+            <p class="muted" style="margin-top:14px">Para restaurar, pare o servidor e substitua <code>servidor/banco.db</code> pelo arquivo baixado.</p>
+          </div>
+
+          <div class="card">
+            <h3>Coleta automática e alertas</h3>
+            <label class="check-line"><input type="checkbox" id="cfgSampler"> O servidor verifica os IPs sozinho (TCP + ICMP nativo), mesmo com o painel fechado</label>
+            <p class="muted">Use quando este computador estiver na mesma rede dos IPs. Fora da rede, tudo aparecerá offline no histórico.</p>
+            <label class="field">Intervalo entre verificações (segundos) <input type="number" id="cfgSamplerInterval" min="30" max="3600" step="10"></label>
+            <label class="check-line"><input type="checkbox" id="cfgAlerts"> Enviar alerta quando um IP cair e quando voltar</label>
+            <label class="field">Webhook (Discord, Slack ou genérico) <input type="url" id="cfgWebhook" placeholder="https://discord.com/api/webhooks/..."></label>
+            <div class="btn-row">
+              <button class="btn btn-primary btn-sm" id="btnSaveSampler" type="button">Salvar coleta</button>
+              <button class="btn btn-outline btn-sm" id="btnTestWebhook" type="button">Testar webhook</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Resumo diário (fim do expediente)</h3>
+            <p class="muted">No horário escolhido, o servidor envia as quedas do dia e o acumulado da semana pelo webhook.</p>
+            <label class="check-line"><input type="checkbox" id="cfgDigest"> Enviar resumo diário por webhook</label>
+            <label class="field">Horário do resumo <input type="time" id="cfgDigestTime" value="17:00"></label>
+            <div class="btn-row">
+              <button class="btn btn-primary btn-sm" id="btnSaveDigest" type="button">Salvar resumo</button>
+              <button class="btn btn-outline btn-sm" id="btnSendDigest" type="button">Enviar agora</button>
+            </div>
+          </div>
+
+          <div class="card danger">
+            <h3>Zona de risco</h3>
+            <p class="muted">Apaga <b>todos os IPs</b> e o histórico de verificações. As unidades (nome, endereço e telefone) são mantidas.</p>
+            <label class="check-line"><input type="checkbox" id="wipeUnits"> Apagar também todas as unidades cadastradas</label>
+            <label class="field">Digite <b>APAGAR</b> para confirmar <input type="text" id="wipeConfirm" placeholder="APAGAR"></label>
+            <button class="btn btn-danger btn-sm" id="btnWipe" type="button">Apagar todos os IPs</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------------------- AUDITORIA ----------------------- -->
+      <section class="adm-panel" data-panel="audit">
+        <div class="panel-head">
+          <div><h2>Auditoria</h2><p>Últimos eventos registrados no banco.</p></div>
+          <button class="btn btn-ghost btn-sm" id="btnRefreshAudit" type="button">↻ Atualizar</button>
+        </div>
+        <div class="table-wrap">
+          <table class="adm-table">
+            <thead><tr><th>Quando</th><th>Ator</th><th>Ação</th><th>Detalhe</th></tr></thead>
+            <tbody id="auditBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ------------------- MODAL NOVA/EDITAR UNIDADE ------------------- -->
+  <div class="modal-backdrop" id="modalIp" hidden>
+    <div class="modal modal-unit" role="dialog" aria-modal="true" aria-labelledby="ipTitle">
+      <div class="modal-head">
+        <div><h3 id="ipTitle">Nova unidade</h3><p class="modal-sub" id="ipSub">Cadastro no banco de dados.</p></div>
+        <button class="icon-btn" data-close="modalIp" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="ipId">
+        <label class="field">Nome da unidade <input type="text" id="ipName" autocomplete="off"></label>
+        <div class="field-row">
+          <label class="field">Categoria
+            <select id="ipCategory">
+              <option value="ubs">UBS</option>
+              <option value="escolas">Escolas</option>
+              <option value="social">Social</option>
+              <option value="sistemas">Sistemas</option>
+            </select>
+          </label>
+          <label class="field">Telefone <input type="tel" id="ipPhone" autocomplete="off"></label>
+        </div>
+        <label class="field">Endereço da unidade <input type="text" id="ipAddress" autocomplete="off"></label>
+        <label class="field">Observação <input type="text" id="ipNote" autocomplete="off"></label>
+
+        <div class="unit-ips-head">
+          <div><b>IPs monitorados</b><small>Cada IP tem um protocolo: Automático, TCP, ICMP ou SMTP. Para porta diferente, digite <b>IP:porta</b>.</small></div>
+          <button class="btn btn-outline btn-sm" id="btnAddIp" type="button">+ Adicionar IP</button>
+        </div>
+        <div class="unit-ip-list" id="unitIpList"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-danger btn-sm btn-delete-unit" id="btnDeleteFromModal" type="button" hidden>Excluir unidade</button>
+        <button class="btn btn-ghost" data-close="modalIp" type="button">Cancelar</button>
+        <button class="btn btn-primary" id="btnSaveIp" type="button">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="app/util.js"></script>
+  <script src="app/admin.js"></script>
+</body>
+</html>

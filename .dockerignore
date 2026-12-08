@@ -1,0 +1,30 @@
+.git
+.gitignore
+.github
+node_modules
+*.7z
+*.log
+
+# Runtime Windows e banco local
+servidor/node.exe
+servidor/banco.db
+servidor/banco.db-*
+servidor/backup-*
+servidor/*.bak-*
+servidor/*.corrompido-*
+servidor/*.antigo-*
+backups
+diagnostico.txt
+
+# Ambiente e segredos
+.env
+.env.*
+docs
+
+# Add-in e testes não entram na imagem do servidor
+office-addin
+test
+Dockerfile
+docker-compose.yml
+DEPLOY-DOCKER.md
+README.md

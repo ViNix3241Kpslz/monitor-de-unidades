@@ -1,0 +1,24 @@
+{
+  "name": "monitor-de-unidades",
+  "version": "3.8.0",
+  "private": true,
+  "description": "Monitoramento de unidades e IPs com painel web, SQLite embutido e add-in do Excel",
+  "main": "servidor/servidor.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node servidor/servidor.js",
+    "supervisor": "node servidor/supervisor.js",
+    "test": "node --test --test-concurrency=1 test/",
+    "check": "node --check servidor/servidor.js && node --check servidor/supervisor.js && node --check servidor/resetar-senha.js && node --check servidor/lib/ping-parse.js && node --check servidor/lib/ldap-parse.js && node --check servidor/lib/net-parse.js && node --check app/util.js && node --check app/app.js && node --check app/auth.js && node --check app/users.js && node --check app/admin.js && node --check app/tv.js && node --check app/report.js && node --check office-addin/servir.js && node --check office-addin/taskpane.js"
+  },
+  "keywords": [
+    "monitoramento",
+    "ping",
+    "sqlite",
+    "unidades"
+  ],
+  "license": "UNLICENSED"
+}

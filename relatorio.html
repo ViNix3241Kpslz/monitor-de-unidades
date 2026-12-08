@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Relatório de disponibilidade — Monitor de Unidades</title>
+  <link rel="icon" href="app/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app/styles.css">
+  <link rel="stylesheet" href="app/report.css">
+</head>
+<body class="rp-body">
+
+  <div class="rp-toolbar">
+    <a class="btn btn-ghost btn-sm" href="/admin.html">← Voltar ao admin</a>
+    <div class="rp-toolbar-right">
+      <span id="rpStamp">—</span>
+      <button class="btn btn-primary btn-sm" id="btnPrint" type="button">🖨 Imprimir / Salvar PDF</button>
+    </div>
+  </div>
+
+  <main class="rp-sheet" id="rpSheet">
+    <header class="rp-head">
+      <div>
+        <h1>Relatório de disponibilidade</h1>
+        <p id="rpSub">Monitor de Unidades</p>
+      </div>
+      <div class="rp-brand">🖥️</div>
+    </header>
+
+    <section class="rp-summary" id="rpSummary"></section>
+
+    <h2>Unidades monitoradas</h2>
+    <table class="rp-table" id="rpUnits">
+      <thead>
+        <tr><th>Unidade</th><th>IP</th><th>Categoria</th><th>Uptime 24h</th><th>Uptime 7 dias</th><th>Verificações</th><th>Última</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <h2>Incidentes (últimos 7 dias)</h2>
+    <table class="rp-table" id="rpIncidents">
+      <thead>
+        <tr><th>Unidade</th><th>IP</th><th>Início</th><th>Fim</th><th>Duração</th><th>Situação</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <footer class="rp-foot" id="rpFoot">—</footer>
+  </main>
+
+  <script src="app/util.js"></script>
+  <script src="app/report.js"></script>
+</body>
+</html>

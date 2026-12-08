@@ -1,0 +1,115 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer } = require('./helpers');
+
+let app;
+let api;
+let unitId;
+let ipA;
+let ipB;
+
+before(async () => {
+  app = await startServer();
+  api = app.client();
+  await api.loginOk();
+
+  const r = await api.req('/api/ips', {
+    method: 'POST',
+    body: {
+      name: 'Unidade Quedas', category: 'ubs',
+      ips: [
+        { ip: '10.50.0.10', port: 80, probe: 'tcp', label: 'link A' },
+        { ip: '10.50.0.11', port: 80, probe: 'tcp', label: 'link B' },
+      ],
+    },
+  });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  unitId = r.data.item.id;
+  ipA = r.data.item.ips[0].id;
+  ipB = r.data.item.ips[1].id;
+
+  // Uma unidade sem quedas também precisa aparecer no relatório.
+  const zero = await api.req('/api/ips', {
+    method: 'POST',
+    body: { name: 'Unidade Sem Queda', category: 'ubs', ips: [{ ip: '10.50.0.12', port: 80 }] },
+  });
+  assert.equal(zero.status, 201, JSON.stringify(zero.data));
+});
+
+after(async () => { if (app) await app.stop(); });
+
+async function sample(id, online) {
+  const r = await api.req('/api/checks', {
+    method: 'POST',
+    body: { samples: [{ id, online, ms: online ? 6 : null, loss: online ? 0 : 1, via: 'tcp' }] },
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+}
+
+async function fall(id) {
+  await sample(id, false);
+  await sample(id, false);
+}
+
+test('conta as quedas por unidade e por IP até agora', async () => {
+  // IP A: 1ª queda, fecha, 2ª queda em aberto.
+  await fall(ipA);
+  await sample(ipA, true);
+  await fall(ipA);
+
+  // IP B: 1 queda, já fechada.
+  await fall(ipB);
+  await sample(ipB, true);
+
+  const r = await api.req('/api/report/outages?days=0');
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.ok, true);
+  assert.equal(r.data.days, 0);
+  assert.ok(r.data.generatedMs > 0);
+  assert.equal(r.data.totals.incidents, 3);
+  assert.equal(r.data.totals.open, 1);
+  assert.equal(r.data.totals.unitsWithFalls, 1);
+  assert.ok(r.data.totals.units >= 2);
+
+  const unit = r.data.items.find(u => u.unitId === unitId);
+  assert.ok(unit, 'unidade não apareceu no relatório');
+  assert.equal(unit.name, 'Unidade Quedas');
+  assert.equal(unit.count, 3);
+  assert.equal(unit.open, 1);
+  assert.equal(unit.ips.length, 2);
+
+  const a = unit.ips.find(i => i.ip === '10.50.0.10');
+  const b = unit.ips.find(i => i.ip === '10.50.0.11');
+  assert.equal(a.count, 2);
+  assert.equal(a.open, 1);
+  assert.equal(b.count, 1);
+  assert.equal(b.open, 0);
+
+  const zero = r.data.items.find(u => u.name === 'Unidade Sem Queda');
+  assert.ok(zero);
+  assert.equal(zero.count, 0);
+  assert.equal(zero.ips.length, 0);
+});
+
+test('período de 7 dias inclui as quedas de agora', async () => {
+  const r = await api.req('/api/report/outages?days=7');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.days, 7);
+  assert.ok(r.data.since > 0);
+  assert.equal(r.data.totals.incidents, 3);
+});
+
+test('relatório ordena as unidades com mais quedas primeiro', async () => {
+  const r = await api.req('/api/report/outages?days=0');
+  const counts = r.data.items.map(u => u.count);
+  const sorted = [...counts].sort((x, y) => y - x);
+  assert.deepEqual(counts, sorted);
+});
+
+test('parâmetro de período inválido vira "todo o período"', async () => {
+  const r = await api.req('/api/report/outages?days=abc');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.days, 0);
+  assert.equal(r.data.since, null);
+});

@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitor de Unidades 3.8 — Unidades e IPs</title>
+  <meta name="description" content="Sistema de monitoramento de unidades com vários IPs por unidade, importação de planilha Excel e ping nativo TCP + ICMP + SMTP.">
+  <link rel="icon" href="app/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app/styles.css">
+  <link rel="stylesheet" href="app/auth.css">
+  <link rel="stylesheet" href="app/users.css">
+</head>
+<body>
+  <div class="app">
+
+    <!-- ====================== CABRALHO ====================== -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/>
+            <line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/>
+            <path d="M10 7h8M10 17h8"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Unidades e IPs Online<span>.</span></h1>
+          <p>Monitoramento de unidades em tempo real <span class="ui-version">UI 3.8</span></p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <a class="db-badge" id="dbBadge" href="#" hidden title="Verificando banco de dados…">💾 …</a>
+        <button class="db-badge down" id="downBadge" type="button" hidden title="Quedas registradas hoje e na semana">📉 Hoje: 0 · Semana: 0</button>
+        <div class="live-clock" id="clock">--:--:--</div>
+        <div class="topbar-divider"></div>
+        <button class="icon-btn" id="btnServer" title="Servidor: ligar/desligar" aria-label="Controle do servidor">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></svg>
+          <span class="srv-indicator" id="srvIndicator"></span>
+        </button>
+        <button class="icon-btn" id="btnDensity" title="Densidade confortável — clique para compactar a lista" aria-label="Alternar densidade da lista" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <button class="icon-btn" id="btnBase" title="Base de unidades de Caieiras — nome, endereço e telefone" aria-label="Abrir base de unidades de Caieiras">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+        </button>
+        <button class="icon-btn" id="btnTheme" title="Alternar tema" aria-label="Alternar tema">🌙</button>
+        <button class="icon-btn" id="btnHelp" title="Ajuda" aria-label="Ajuda">❓</button>
+        <button class="btn btn-ghost" id="btnOutages" title="Gerar relatório de quedas por unidade e baixar em TXT">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15l3 3 3-3"/></svg>
+          <span class="btn-label">Relatório TXT</span>
+        </button>
+        <button class="btn btn-ghost" id="btnSettings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          <span class="btn-label">Configurações</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ====================== BARRA DE CONTROLE ====================== -->
+    <section class="control-panel">
+      <div class="stats-row" id="statsRow">
+        <div class="stat-card"><div class="stat-icon total">🖥️</div><div class="stat-body"><span class="stat-label">TOTAL DE UNIDADES</span><strong id="statTotal">0</strong><span class="stat-sub" id="statPublic">0 IPs</span></div></div>
+        <div class="stat-card"><div class="stat-icon on">✅</div><div class="stat-body"><span class="stat-label">ONLINE</span><strong id="statOnline">0</strong><span class="stat-sub" id="statOnlineSub">aguardando</span></div></div>
+        <div class="stat-card"><div class="stat-icon off">❌</div><div class="stat-body"><span class="stat-label">OFFLINE</span><strong id="statOffline">0</strong><span class="stat-sub" id="statOfflineSub">aguardando</span></div></div>
+        <div class="stat-card"><div class="stat-icon rate">📊</div><div class="stat-body"><span class="stat-label">DISPONIBILIDADE</span><strong id="statRate">—</strong><span class="stat-sub" id="statRateSub">sem histórico</span></div></div>
+        <div class="stat-card"><div class="stat-icon ping">⚡</div><div class="stat-body"><span class="stat-label">LATÊNCIA MÉDIA</span><strong id="statLatency">—</strong><span class="stat-sub" id="statLatencySub">sem amostras</span></div></div>
+        <div class="stat-card"><div class="stat-icon time">🕒</div><div class="stat-body"><span class="stat-label">ÚLTIMA VARREDURA</span><strong id="statScan">—</strong><span class="stat-sub" id="statScanSub">aguardando</span></div></div>
+      </div>
+
+      <div class="controls-row">
+        <label class="monitor-toggle" title="Liga/desliga as verificações automáticas">
+          <input type="checkbox" id="chkMonitor" checked>
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-label">Monitoramento <b id="monitorState">ATIVO</b></span>
+        </label>
+
+        <div class="control-group">
+          <label for="selInterval">Intervalo</label>
+          <select id="selInterval">
+            <option value="15">15 segundos</option>
+            <option value="30" selected>30 segundos</option>
+            <option value="60">1 minuto</option>
+            <option value="300">5 minutos</option>
+            <option value="600">10 minutos</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="selMode">Método</label>
+          <select id="selMode">
+            <option value="auto" selected>Automático (TCP + ICMP no servidor)</option>
+            <option value="icmp">ICMP (ping real no servidor)</option>
+          </select>
+        </div>
+
+        <button class="btn btn-primary" id="btnCheckAll">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          Verificar agora
+        </button>
+
+        <div class="search-box" role="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" id="txtSearch" placeholder="Pesquisar nome da unidade ou IP…" autocomplete="off" aria-label="Pesquisar por nome da unidade, IP, telefone ou endereço" title="Pesquise por nome, IP (com ou sem pontos), telefone ou endereço · atalho Ctrl+K">
+          <button class="search-clear" id="btnClearSearch" type="button" title="Limpar pesquisa (Esc)" aria-label="Limpar pesquisa" hidden>✕</button>
+        </div>
+
+        <button class="btn btn-outline public-filter" id="btnPublicFilter" type="button" aria-pressed="false" title="Mostrar somente IPs públicos (roteáveis na internet)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+          <span class="btn-label">Só públicos</span>
+          <span class="filter-count" id="publicCount">0</span>
+        </button>
+
+        <button class="btn btn-outline" id="btnGlobalImport">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          Importar Excel
+        </button>
+        <button class="btn btn-outline" id="btnGlobalExport" title="Exportar todas as categorias em um único arquivo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12m0 0 5-5m-5 5-5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          Exportar tudo
+        </button>
+        <button class="btn btn-dark" id="btnAdd">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Adicionar unidade
+        </button>
+      </div>
+
+      <div class="search-results" id="searchResults" hidden>
+        <span class="search-results-text" id="searchSummary"></span>
+        <button class="link-btn" id="btnClearSearch2" type="button">Limpar pesquisa</button>
+      </div>
+
+      <div class="health-bar" id="healthBar">
+        <div class="health-item">
+          <span class="agent-indicator" id="agentIndicator"></span>
+          <span class="health-copy"><b id="healthPingLabel">Ping do servidor</b><small id="healthPingSub">conectando ao servidor…</small></span>
+        </div>
+        <span class="health-sep"></span>
+        <div class="health-item">
+          <span class="health-dot" id="healthSamplerDot"></span>
+          <span class="health-copy"><b id="healthSampler">Coleta</b><small id="healthSamplerSub">—</small></span>
+        </div>
+        <span class="health-sep"></span>
+        <div class="health-item">
+          <span class="health-copy"><b id="healthLatency">—</b><small id="healthLatencySub">latência</small></span>
+        </div>
+        <span class="health-sep"></span>
+        <div class="health-item">
+          <span class="health-copy"><b id="healthIncidents">Sem incidentes</b><small id="healthIncidentsSub">hoje</small></span>
+        </div>
+        <div class="health-trend" title="Latência média dos últimos 24 horas">
+          <span>Latência 24h</span>
+          <div class="health-chart" id="healthChart"><span class="health-chart-empty">sem amostras</span></div>
+        </div>
+        <button class="link-btn health-help" id="btnAgentHelp">Como funciona o ping?</button>
+      </div>
+      <div class="scan-track" id="scanTrack" hidden>
+        <div class="scan-fill" id="scanFill"></div>
+        <span id="scanLabel">Verificando…</span>
+      </div>
+    </section>
+
+    <!-- ====================== BASE CAIEIRAS (PRIMEIRO USO) ====================== -->
+    <section class="base-banner" id="baseBanner" hidden>
+      <div class="base-banner-icon">🌐</div>
+      <div class="base-banner-copy">
+        <b>Base de Caieiras pronta para usar</b>
+        <span>93 unidades com nome, endereço e telefone — depois o admin cadastra os IPs.</span>
+      </div>
+      <button class="btn btn-primary btn-sm" id="btnBannerBase" type="button">Carregar base</button>
+      <button class="icon-btn base-banner-close" id="btnDismissBase" type="button" title="Ocultar sugestão" aria-label="Ocultar sugestão">✕</button>
+    </section>
+
+    <!-- ====================== QUADRO ====================== -->
+    <main class="board" id="board"></main>
+
+    <footer class="footer">
+      <span>Monitor de Unidades · UI 3.8 · abas dinâmicas · unidades com vários IPs · ping nativo TCP + ICMP + SMTP no servidor</span>
+      <span id="footerInfo">0 unidades · 0 IPs</span>
+    </footer>
+  </div>
+
+  <!-- ====================== MODAL IMPORTAÇÃO ====================== -->
+  <div class="modal-backdrop" id="modalImport" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+      <div class="modal-head">
+        <div>
+          <h3 id="importTitle">Importar unidades e IPs</h3>
+          <p class="modal-sub">Selecione o arquivo e confirme o mapeamento das colunas.</p>
+        </div>
+        <button class="icon-btn" data-close="modalImport" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="dropzone" id="dropzone">
+          <div class="dropzone-icon">📥</div>
+          <div><b>Clique para escolher</b> ou arraste a planilha até aqui</div>
+          <small>Aceita .xlsx, .xls, .csv, .ods — primeira linha com cabeçalhos</small>
+          <small><button class="link-btn" id="btnTemplate" type="button">Baixar modelo de planilha (.xlsx)</button></small>
+          <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.ods,.txt" hidden>
+        </div>
+
+        <div class="import-context" id="importContext" hidden></div>
+
+        <div id="importMapping" hidden>
+          <label class="check-line auto-line"><input type="checkbox" id="chkAuto"> <span><b>Detectar IPs automaticamente</b> — varre qualquer célula e separa nome + IP (ex.: "UBS Centro 10.10.0.11")</span></label>
+          <div class="auto-note" id="autoHint" hidden>🔎 Os IPs foram encontrados automaticamente. Confira a unidade de cada linha abaixo.</div>
+          <div class="mapping-grid" id="manualMap">
+            <label>Coluna do IP <select id="mapIp"></select></label>
+            <label>Coluna do Nome/Unidade <select id="mapName"></select></label>
+            <label>Coluna da Categoria <select id="mapCategory"></select></label>
+            <label>Coluna da Porta <select id="mapPort"></select></label>
+            <label>Coluna da Observação <select id="mapNote"></select></label>
+          </div>
+          <button class="link-btn" id="btnChangeFile" type="button">↺ Escolher outro arquivo</button>
+          <div class="import-target">
+            <label>Unidade de destino (quando a planilha não informar)
+              <select id="importTarget">
+                <option value="">Detectar pela planilha / nome</option>
+                <option value="ubs">UBS</option>
+                <option value="escolas">Escolas</option>
+                <option value="social">Social</option>
+                <option value="sistemas">Sistemas</option>
+              </select>
+            </label>
+          </div>
+          <div class="preview-wrap">
+            <div class="preview-title">Revisar antes de importar <span id="previewCount"></span></div>
+            <div class="apply-all">
+              <label for="applyAllCat">Aplicar a todos:</label>
+              <select id="applyAllCat">
+                <option value="">— escolha —</option>
+                <option value="ubs">UBS</option>
+                <option value="escolas">Escolas</option>
+                <option value="social">Social</option>
+                <option value="sistemas">Sistemas</option>
+              </select>
+              <small>Você pode ajustar <b>unidade, nome, IP, porta e observação</b> de cada linha antes de importar (ou remover a linha com ✕).</small>
+              <button class="link-btn" id="btnRestoreRows" type="button" hidden>↺ Restaurar removidas</button>
+            </div>
+            <div class="table-scroll"><div id="previewTable" class="preview-rows"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <label class="check-line foot-check"><input type="checkbox" id="chkReplace" checked> Substituir os IPs das categorias presentes na planilha</label>
+        <button class="btn btn-ghost" data-close="modalImport">Cancelar</button>
+        <button class="btn btn-primary" id="btnConfirmImport" disabled>Importar IPs</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================== MODAL UNIDADE ====================== -->
+  <div class="modal-backdrop" id="modalAdd" hidden>
+    <div class="modal modal-unit" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+      <div class="modal-head">
+        <div><h3 id="addTitle">Cadastrar unidade</h3><p class="modal-sub" id="addSub">Cadastre a unidade com nome, endereço e telefone.</p></div>
+        <button class="icon-btn" data-close="modalAdd" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editId">
+        <label class="field">Nome da unidade <input type="text" id="fldName" placeholder="Ex.: UBS Centro" autocomplete="off"></label>
+        <div class="field-row">
+          <label class="field">Categoria
+            <select id="fldCategory">
+              <option value="ubs">UBS</option>
+              <option value="escolas">Escolas</option>
+              <option value="social">Social</option>
+              <option value="sistemas">Sistemas</option>
+            </select>
+          </label>
+          <label class="field">Telefone da unidade <input type="tel" id="fldPhone" placeholder="Ex.: (11) 99999-0000" autocomplete="off"></label>
+        </div>
+        <label class="field">Endereço da unidade <input type="text" id="fldAddress" placeholder="Ex.: Rua das Flores, 123 — Centro" autocomplete="off"></label>
+        <label class="field">Observação (opcional) <input type="text" id="fldNote" placeholder="Ex.: Roteador principal" autocomplete="off"></label>
+
+        <div class="unit-ips-head">
+          <div><b>IPs monitorados</b><small>Cada IP tem um protocolo: Automático, TCP, ICMP ou SMTP. Para porta diferente, digite <b>IP:porta</b>.</small></div>
+          <button class="btn btn-outline btn-sm" id="btnAddIpMain" type="button">+ Adicionar IP</button>
+        </div>
+        <div class="unit-ip-list" id="unitIpListMain"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-danger btn-sm btn-delete-unit" id="btnDeleteFromModal" type="button" hidden>Excluir unidade</button>
+        <button class="btn btn-ghost" data-close="modalAdd">Cancelar</button>
+        <button class="btn btn-primary" id="btnSaveIp">Cadastrar unidade</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================== MODAL CONFIG ====================== -->
+  <div class="modal-backdrop" id="modalSettings" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <div><h3 id="settingsTitle">Configurações</h3><p class="modal-sub">Ajustes gerais do monitor.</p></div>
+        <button class="icon-btn" data-close="modalSettings" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">Timeout da sonda (ms) <input type="number" id="cfgTimeout" value="1200" min="200" max="10000" step="100"></label>
+        <label class="field">Porta padrão <input type="number" id="cfgPort" value="80" min="1" max="65535"></label>
+        <label class="check-line"><input type="checkbox" id="cfgNotify"> Notificar quando um IP ficar offline</label>
+        <label class="check-line"><input type="checkbox" id="cfgSound"> Emitir som curto em mudanças de estado</label>
+        <div class="settings-base">
+          <div><b>Base de Caieiras</b><small>93 unidades com nome, telefone e endereço — sem IP.</small></div>
+          <button class="btn btn-outline" id="btnSettingsBase" type="button">Carregar base</button>
+        </div>
+        <div class="danger-zone">
+          <div><b>Zona de risco</b><small>No modo banco, a limpeza é feita no painel administrativo.</small></div>
+          <button class="btn btn-danger" id="btnClearAll">Limpar dados locais</button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" data-close="modalSettings">Fechar</button>
+        <button class="btn btn-primary" id="btnSaveSettings">Salvar configurações</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================== MODAL BASE CAIEIRAS ====================== -->
+  <div class="modal-backdrop" id="modalBase" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="baseTitle">
+      <div class="modal-head">
+        <div><h3 id="baseTitle">Base de unidades de Caieiras</h3><p class="modal-sub">Nome, endereço e telefone das unidades. Os IPs são cadastrados depois.</p></div>
+        <button class="icon-btn" data-close="modalBase" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="base-stats" id="baseStats"></div>
+        <p class="base-explain">A base <b>nunca sobrescreve</b> nomes, observações ou contatos já preenchidos. Você escolhe se quer adicionar as unidades que faltam ou apenas completar contatos vazios. Nenhum IP é importado junto.</p>
+        <label class="radio-line">
+          <input type="radio" name="baseMode" value="merge" checked>
+          <span><b>Adicionar unidades que faltam</b><small>Mescla a base com a lista atual e preenche contatos vazios das unidades já existentes.</small></span>
+        </label>
+        <label class="radio-line">
+          <input type="radio" name="baseMode" value="contacts">
+          <span><b>Só completar contatos</b><small>Não adiciona unidades novas; apenas preenche telefone/endereço vazio.</small></span>
+        </label>
+        <details class="base-list">
+          <summary id="baseListSummary">Ver as 93 unidades da base</summary>
+          <div id="baseList" class="base-list-body"></div>
+        </details>
+        <p class="base-source">Fontes: Prefeitura de Caieiras (Telefones e Carta de Serviços 2026), CNES/DATASUS, Google Maps e páginas oficiais das unidades. Campos sem contato ficam em branco para não inventar dados.</p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" data-close="modalBase">Cancelar</button>
+        <button class="btn btn-primary" id="btnApplyBase">Aplicar base</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================== MODAL AJUDA ====================== -->
+  <div class="modal-backdrop" id="modalHelp" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="modal-head">
+        <div><h3 id="helpTitle">Como funciona</h3><p class="modal-sub">Guia rápido do Monitor de Unidades.</p></div>
+        <button class="icon-btn" data-close="modalHelp" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body help-body">
+        <h4>1. Importe sua planilha</h4>
+        <p>Use <b>Importar Excel</b>. O sistema lê <b>.xlsx, .xls, .csv e .ods</b> e detecta automaticamente as colunas de IP, nome, categoria, porta e observação. Você pode ajustar o mapeamento antes de confirmar.</p>
+        <p>Na prévia, cada linha é <b>editável</b> (unidade, nome, IP, porta e observação) e o <b>✕</b> descarta a linha. Dá para desfazer pelo aviso ou restaurar todas com <b>↺ Restaurar removidas</b>.</p>
+        <p>Se a planilha tiver <b>nome da unidade e IP juntos</b> (ex.: <code>UBS Centro 10.10.0.11</code>), a opção <b>Detectar IPs automaticamente</b> liga sozinha e já separa o nome do endereço.</p>
+        <h4>2. Unidades e vários IPs</h4>
+        <p>Cada unidade tem <b>nome, categoria, telefone, endereço e observação</b> e pode ter <b>vários IPs</b>. As abas do painel (inicialmente <b>UBS, Escolas, Social, Sistemas e Switchs Gerenciáveis</b>) mostram as unidades daquela categoria; dentro do card aparecem os IPs monitorados. O administrador pode <b>criar novas abas</b> em <b>Admin → Abas</b>.</p>
+        <p>O <b>ImportList</b> de uma coluna já abre com aquela categoria pré-selecionada. O <b>ExportList</b> gera uma planilha com os IPs e outra com os dados das unidades. O botão <b>Exportar tudo</b> faz o mesmo para todas as categorias.</p>
+        <h4>3. Adicionar, editar e excluir</h4>
+        <p>Use <b>+ Unidade</b> no rodapé da coluna ou <b>Adicionar unidade</b> no topo para cadastrar uma unidade. No modal, o botão <b>+ Adicionar IP</b> inclui quantos IPs quiser; cada IP tem protocolo e rótulo opcionais — <b>não é preciso informar porta</b>. Se algum equipamento usar uma porta diferente, digite <code>IP:porta</code> (ex.: <code>203.0.113.10:9000</code>). Use <b>SMTP</b> nos servidores de e-mail e deixe <b>Automático</b> nos DVRs, rádios e computadores.</p>
+        <p>O <b>✎</b> do card edita a unidade e seus IPs. O <b>✕</b> do card exclui a unidade inteira; o <b>✕</b> de cada IP remove só aquele IP. Toda alteração é gravada no banco quando o servidor está conectado.</p>
+        <p>Clique no <b>endereço IP</b> para copiar o endereço (com porta apenas quando for diferente da padrão). O botão <b>☰</b> no topo alterna entre o modo <b>confortável</b> e o <b>compacto</b>. Passe o mouse (ou use Tab) sobre o <b>nome da unidade</b> para ver telefone, endereço e a lista de IPs. O botão <b>Só públicos</b> mostra apenas unidades com IP público.</p>
+        <h4>4. Verificação</h4>
+        <p>O <b>próprio servidor</b> faz o ping: primeiro testa a porta TCP e, se não houver serviço, usa <b>ICMP nativo</b> do Windows. Não precisa iniciar agente nem executar PowerShell. O modo <b>Automático</b> combina as duas técnicas; <b>ICMP</b> força o ping puro. Sem o servidor ligado não há verificação.</p>
+        <p>Cada IP mostra a <b>latência</b>, a <b>perda de pacotes</b> e um mini gráfico de 24h. A barra de saúde acima resume o motor de ping, a coleta automática, a latência e os incidentes abertos.</p>
+        <h4>5. Atalhos</h4>
+        <p><code>F5</code> ou o botão <b>Verificar agora</b> força uma varredura. Com o servidor ligado, tudo fica salvo no banco SQLite; sem ele, o painel não grava nem consulta o histórico — use o supervisor para religar.</p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-primary" data-close="modalHelp">Entendi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================== MODAL EXPORTAÇÃO ====================== -->
+  <div class="modal-backdrop" id="modalExport" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+      <div class="modal-head">
+        <div><h3 id="exportTitle">Exportar lista</h3><p class="modal-sub" id="exportSub">Escolha como separar os IPs.</p></div>
+        <button class="icon-btn" data-close="modalExport" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="radio-line"><input type="radio" name="exportMode" value="unit" checked> <span><b>Apenas esta unidade</b><small id="exportUnitName">—</small></span></label>
+        <label class="radio-line"><input type="radio" name="exportMode" value="all"> <span><b>Todas as unidades separadas</b><small>Uma aba por unidade + aba "Todos" no mesmo arquivo .xlsx</small></span></label>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" data-close="modalExport">Cancelar</button>
+        <button class="btn btn-primary" id="btnDoExport">Exportar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================== MODAL RESUMO DO DIA ====================== -->
+  <div class="modal-backdrop" id="modalDigest" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="digestTitle">
+      <div class="modal-head">
+        <div><h3 id="digestTitle">Resumo do expediente</h3><p class="modal-sub" id="digestSub">—</p></div>
+        <button class="icon-btn" data-close="modalDigest" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="digest-hero">
+          <div class="digest-big"><strong id="digestToday">0</strong><span>quedas hoje</span></div>
+          <div class="digest-big week"><strong id="digestWeek">0</strong><span>na semana</span></div>
+        </div>
+        <div class="digest-list" id="digestList"></div>
+        <p class="digest-foot" id="digestFoot"></p>
+      </div>
+      <div class="modal-foot">
+        <a class="btn btn-outline" id="digestAdmin" href="#" target="_blank" rel="noopener">Ver no admin</a>
+        <button class="btn btn-primary" data-close="modalDigest">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================== MODAL RELATÓRIO DE QUEDAS ====================== -->
+  <div class="modal-backdrop" id="modalOutages" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="outagesTitle">
+      <div class="modal-head">
+        <div><h3 id="outagesTitle">Relatório de quedas</h3><p class="modal-sub" id="outagesSub">Quantas vezes cada unidade caiu até agora.</p></div>
+        <button class="icon-btn" data-close="modalOutages" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="control-group" style="max-width:340px">
+          <label for="selOutagePeriod">Período</label>
+          <select id="selOutagePeriod">
+            <option value="0" selected>Todo o período (até agora)</option>
+            <option value="1">Últimas 24 horas</option>
+            <option value="7">Últimos 7 dias</option>
+            <option value="30">Últimos 30 dias</option>
+          </select>
+        </div>
+        <div class="digest-hero">
+          <div class="digest-big"><strong id="outagesTotal">0</strong><span>quedas no período</span></div>
+          <div class="digest-big week"><strong id="outagesUnits">0</strong><span>unidades afetadas</span></div>
+        </div>
+        <div class="digest-list" id="outagesList"></div>
+        <p class="digest-foot" id="outagesFoot"></p>
+      </div>
+      <div class="modal-foot">
+        <a class="btn btn-ghost foot-left" href="relatorio.html" target="_blank" rel="noopener">Abrir relatório de disponibilidade</a>
+        <button class="btn btn-ghost" data-close="modalOutages">Fechar</button>
+        <button class="btn btn-primary" id="btnDownloadOutages">Baixar TXT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================== MODAL SERVIDOR ====================== -->
+  <div class="modal-backdrop" id="modalServer" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="srvTitle">
+      <div class="modal-head">
+        <div><h3 id="srvTitle">Servidor</h3><p class="modal-sub">Ligue, desligue ou reinicie o servidor do banco de dados.</p></div>
+        <button class="icon-btn" data-close="modalServer" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="srv-state">
+          <span class="srv-dot" id="srvDot"></span>
+          <div><b id="srvStatus">Verificando…</b><small id="srvInfo">—</small></div>
+        </div>
+        <div class="srv-actions">
+          <button class="btn btn-primary" id="btnSrvStart" type="button">▶ Ligar</button>
+          <button class="btn btn-danger" id="btnSrvStop" type="button">■ Desligar</button>
+          <button class="btn btn-outline" id="btnSrvRestart" type="button">↻ Reiniciar</button>
+        </div>
+        <p class="srv-note">
+          O painel lê e grava no servidor; não há mais modo local pelo navegador.
+          Se o servidor estiver parado, abra <a id="srvLogLink" href="#" target="_blank" rel="noopener">o supervisor</a> para ligar de novo.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  <input type="file" id="hiddenImport" accept=".xlsx,.xls,.csv,.ods,.txt" hidden>
+
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="app/util.js"></script>
+  <script src="app/base-caieiras.js"></script>
+  <script src="app/auth.js"></script>
+  <script src="app/users.js"></script>
+  <script src="app/app.js"></script>
+</body>
+</html>

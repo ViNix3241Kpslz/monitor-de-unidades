@@ -1,0 +1,261 @@
+# 🐳 Deploy com Docker
+
+O sistema roda em **um único contêiner** com SQLite no volume `monitor-unidades_monitor-data`. Não há dependências npm.
+
+## 1. Pré-requisitos
+
+### Windows (Docker Desktop)
+
+1. Instale o **Docker Desktop** (precisa de administrador e, em geral, reiniciar):
+   ```powershell
+   winget install -e --id Docker.DockerDesktop
+   ```
+2. Abra o Docker Desktop e espere o ícone ficar **verde**.
+3. Confirme no PowerShell:
+   ```powershell
+   docker version
+   docker compose version
+   ```
+
+> O Docker Desktop usa WSL 2. Se a instalação pedir, habilite a virtualização na BIOS e instale o WSL com `wsl --install`.
+
+### Linux (servidor 24/7 — recomendado)
+
+Instale o **Docker Engine** e o plugin Compose conforme a documentação da distribuição. Exemplo (Ubuntu/Debian, usuário com sudo):
+
+```bash
+sudo apt update
+sudo apt install -y docker.io docker-compose-v2
+sudo usermod -aG docker "$USER"   # saia e entre de novo para valer
+```
+
+Confirme:
+
+```bash
+docker version
+docker compose version
+```
+
+## 2. Primeira subida
+
+Na pasta do projeto:
+
+```powershell
+# Windows
+Copy-Item .env.example .env
+notepad .env
+
+docker compose build
+docker compose up -d
+docker compose ps
+docker compose logs -f monitor
+```
+
+```bash
+# Linux
+cp .env.example .env
+nano .env
+
+docker compose build
+docker compose up -d
+docker compose ps
+docker compose logs -f monitor
+```
+
+Antes de subir, **pare o servidor local** que estiver na porta 8787 (feche a janela do `iniciar-servidor.bat` ou use o supervisor). O contêiner publica a mesma porta.
+
+> No Windows, depois de instalar o Docker Desktop e **reiniciar o PC**, rode uma vez:
+> ```powershell
+> .\docker\finalizar-instalacao.ps1
+> ```
+> Ele abre o Docker Desktop, espera o motor subir, para o servidor local, importa o banco atual (se o volume estiver vazio), sobe o container, espera o healthcheck e abre o painel.
+>
+> Depois, no dia a dia, você pode usar **`docker\iniciar.bat`**. Para logs: `docker\logs.bat`; para parar sem apagar o banco: `docker\parar.bat`.
+
+Painel: `http://127.0.0.1:8787/` · Admin: `http://127.0.0.1:8787/admin.html`.
+
+> No Docker, o botão de ligar/desligar do painel (supervisor local) é escondido. Para reiniciar o servidor use `docker compose restart monitor`; para parar, `docker compose stop monitor`.
+
+No `.env`:
+
+| Ajuste | Para quê |
+|---|---|
+| `MONITOR_BIND=127.0.0.1` | Só esta máquina (recomendado com proxy HTTPS). |
+| `MONITOR_BIND=0.0.0.0` | Acessar de outros PCs da rede interna. |
+| `MONITOR_PORT=8787` | Porta publicada no host. |
+| `MONITOR_ADDIN_TOKEN=...` | Add-in/serviço gravando em servidor central. |
+| `MONITOR_SECURE_COOKIES=1` | Somente quando o acesso for por HTTPS. |
+
+## 3. Levar o banco atual para o volume
+
+Se você já tem unidades, IPs e histórico no `servidor/banco.db`, copie o banco **antes** da primeira subida. O script para o contêiner, cria o volume e copia com o dono correto (`node`, UID 1000).
+
+```powershell
+# Windows (pare o servidor local antes)
+.\docker\importar-banco.ps1
+.\docker\iniciar.bat
+```
+
+> Se você acabou de instalar o Docker Desktop, use `.\docker\finalizar-instalacao.ps1`: ele já faz a importação e a primeira subida, com validação.
+
+```bash
+# Linux
+./docker/importar-banco.sh
+docker compose up -d
+```
+
+Para usar outro arquivo:
+
+```powershell
+.\docker\importar-banco.ps1 -Database "C:\backup\banco.db"
+```
+
+O script recusa copiar se existir `banco.db-wal` (sinal de que o banco local não foi fechado corretamente). Nesse caso, pare o servidor local, confirme que o `-wal` sumiu e rode de novo.
+
+> **Sem copiar o banco**, o contêiner começa com um banco novo (abas padrão e sem unidades). A base de Caieiras é carregada pelo painel quando o Admin abre, como no modo local.
+
+## 4. Acesso pela rede e HTTPS
+
+Para acessar de outros computadores:
+
+```env
+MONITOR_BIND=0.0.0.0
+```
+
+Depois recrie o contêiner:
+
+```bash
+docker compose up -d
+```
+
+Libere a porta no firewall **apenas para a rede interna**. Não publique o painel na internet.
+
+Para HTTPS (recomendado), mantenha `MONITOR_BIND=127.0.0.1` e coloque **Caddy/Nginx no host** na frente:
+
+```caddyfile
+monitor.prefeitura.local {
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+No `.env`, ajuste:
+
+```env
+MONITOR_SECURE_COOKIES=1
+MONITOR_TRUST_PROXY=1
+MONITOR_ALLOWED_ORIGINS=https://monitor.prefeitura.local
+```
+
+> `MONITOR_TRUST_PROXY=1` só deve ser usado quando existe um proxy reverso **seu** na frente. Sem ele, o servidor ignora `X-Forwarded-For`/`X-Forwarded-Proto`.
+
+## 5. Variáveis de ambiente
+
+| Variável | Padrão | Para que serve |
+|---|---|---|
+| `MONITOR_BIND` | `127.0.0.1` | Interface publicada no host (`0.0.0.0` para rede) |
+| `MONITOR_PORT` | `8787` | Porta publicada no host |
+| `MONITOR_HOST` | `0.0.0.0` (no contêiner) | Interface interna do servidor |
+| `MONITOR_DB` | `/data/banco.db` | Caminho do SQLite dentro do contêiner |
+| `MONITOR_TRUST_LOCAL` | `0` | `0` exige login/sessão admin para gravar, inclusive local |
+| `MONITOR_SECURE_COOKIES` | `0` | `1` atrás de HTTPS (cookie `Secure`) |
+| `MONITOR_TRUST_PROXY` | `0` | `1` confia em `X-Forwarded-For`/`X-Forwarded-Proto` |
+| `MONITOR_JOURNAL` | `WAL` (no Docker) | Melhor concorrência de leitura/gravação |
+| `MONITOR_ALLOWED_ORIGINS` | vazio | Origens extras permitidas, separadas por vírgula |
+| `MONITOR_ALLOW_PRIVATE_WEBHOOKS` | `0` | `1` libera webhooks para a rede interna |
+| `MONITOR_ADDIN_TOKEN` | vazio | Token `Bearer` para o add-in/serviço gravar |
+| `MONITOR_LOG_JSON` | `0` | `1` grava logs em JSON para coleta externa |
+| `MONITOR_LDAP_URL` | vazio | URL do LDAP/AD (ex.: `ldap://dc01.prefeitura.local:389`) |
+| `MONITOR_LDAP_BASE` | vazio | Base de busca (ex.: `DC=prefeitura,DC=local`) |
+| `MONITOR_LDAP_BIND_DN` | vazio | DN da conta de bind somente leitura (opcional) |
+| `MONITOR_LDAP_BIND_PASSWORD` | vazio | Senha da conta de bind (opcional) |
+| `MONITOR_LDAP_DOMAIN` | vazio | Nome do domínio exibido no painel (opcional) |
+| `TZ` | `America/Sao_Paulo` | Fuso dos horários e relatórios |
+
+> **Atenção:** com `MONITOR_TRUST_LOCAL=0`, a gravação pela rede exige sessão admin do painel (`admin`/senha do painel) ou do `admin.html`. Troque a senha padrão do `admin.html` no primeiro acesso.
+
+## 6. Dados e backup
+
+- O banco fica no volume **`monitor-unidades_monitor-data`** (`/data/banco.db`).
+- **Migrações automáticas:** ao subir uma versão nova, o servidor aplica as migrações pendentes (`schema_version`) e grava um `banco.db.bak-antes-migracao-*` antes de alterar um banco com dados.
+- Backup pelo painel admin: **Configurações → Baixar backup**.
+- Cópia fria do volume:
+
+```powershell
+# Windows
+$stamp = Get-Date -Format 'yyyy-MM-dd-HHmm'
+docker compose stop monitor
+New-Item -ItemType Directory -Force .\backups | Out-Null
+docker run --rm -v monitor-unidades_monitor-data:/data:ro -v "${PWD}\backups:/backup" alpine:3.20 cp /data/banco.db /backup/banco-$stamp.db
+docker compose start monitor
+```
+
+```bash
+# Linux
+docker compose stop monitor
+mkdir -p backups
+docker run --rm -v monitor-unidades_monitor-data:/data:ro -v "$PWD/backups:/backup" alpine:3.20 \
+  cp /data/banco.db "/backup/banco-$(date +%F-%H%M).db"
+docker compose start monitor
+```
+
+- **Restaure um backup de verdade** de tempos em tempos numa VM de teste.
+- `docker compose down` **preserva** o volume. `docker compose down -v` **apaga** o banco — use só quando quiser começar do zero.
+
+## 7. Atualizar
+
+```bash
+docker compose build --pull
+docker compose up -d
+docker image prune -f
+```
+
+O volume é preservado. Faça backup antes de mudanças grandes.
+
+## 8. Verificar ICMP e a saúde
+
+```bash
+# Healthcheck HTTP
+curl -fsS http://127.0.0.1:8787/api/health
+
+# Ping dentro do contêiner (precisa de NET_RAW, já configurado no Compose)
+docker exec monitor-unidades ping -c 2 10.0.0.1
+```
+
+Se o ping falhar mas o TCP funcionar, o problema pode ser firewall/ICMP na rede de destino. O modo **Automático** continua testando TCP antes de ICMP.
+
+## 9. Rodar os testes
+
+Com Node 24+:
+
+```bash
+npm test
+```
+
+A suíte sobe o servidor real numa porta livre, com banco temporário, e cobre: status/páginas, bloqueio de arquivos internos/traversal, escritas sem sessão,
+CORS/CSRF, login e cookie, **login/usuários do painel no servidor**, **token do add-in**,
+**parser LDIF/LDAP**, **relatório de quedas**, limite de corpo, CRUD de unidades/IPs, importação,
+histórico/incidentes, resumo horário de 30 dias, rotas do admin e a interpretação
+do ping (Windows/Linux, português/inglês, 0%/50%/100% de perda).
+
+## 10. Problemas comuns
+
+| Sintoma | Causa provável | Solução |
+|---|---|---|
+| `port is already allocated` | Servidor local ainda na 8787 | Feche o `iniciar-servidor.bat` ou troque `MONITOR_PORT` no `.env` |
+| Container reinicia sozinho | Banco sem permissão ou migração falhou | `docker compose logs monitor`; confira o dono do volume (`node`, UID 1000) |
+| Todos os IPs offline | ICMP bloqueado ou rede do contêiner diferente | Teste `docker exec ... ping`; use TCP/SMTP no cadastro |
+| Painel abre, mas não grava (401) | `MONITOR_TRUST_LOCAL=0` sem login | Entre no painel ou no `/admin.html` |
+| Sessão cai a cada reinício | Sessões do painel ficam em memória | Comportamento esperado; faça login de novo |
+| Add-in não grava no servidor central | Falta token | Defina o mesmo `MONITOR_ADDIN_TOKEN` no servidor e no proxy do add-in |
+| Aviso de senha padrão do admin | `admin.html` ainda com `admin123` | Troque em **Admin → Configurações** |
+
+## 11. Checklist de segurança
+
+- [ ] Trocar a senha padrão do admin no primeiro acesso
+- [ ] `MONITOR_TRUST_LOCAL=0` em qualquer ambiente de rede
+- [ ] HTTPS no proxy reverso + `MONITOR_SECURE_COOKIES=1`
+- [ ] `MONITOR_BIND=0.0.0.0` somente na rede interna, com firewall
+- [ ] Banco e backups fora do repositório Git
+- [ ] Firewall liberando só ICMP/portas monitoradas
+- [ ] Testar a restauração de um backup
+- [ ] Monitorar o próprio monitor (checagem externa em `/api/health`)

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modo TV — Monitor de Unidades</title>
+  <link rel="icon" href="app/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app/styles.css">
+  <link rel="stylesheet" href="app/tv.css">
+</head>
+<body class="tv-body">
+  <header class="tv-head">
+    <div class="tv-brand">
+      <span class="tv-logo">🖥️</span>
+      <div>
+        <h1 id="tvApp">Monitor de Unidades</h1>
+        <p id="tvDate">—</p>
+      </div>
+    </div>
+
+    <div class="tv-stats" id="tvStats"></div>
+
+    <div class="tv-right">
+      <div class="tv-clock" id="tvClock">--:--:--</div>
+      <button class="tv-fs" id="tvFs" type="button" title="Tela cheia (F)">⛶</button>
+    </div>
+  </header>
+
+  <main class="tv-board" id="tvBoard"></main>
+
+  <footer class="tv-foot">
+    <span id="tvFoot">Carregando…</span>
+    <span>Atualiza a cada 10s · F = tela cheia</span>
+  </footer>
+
+  <script src="app/util.js"></script>
+  <script src="app/tv.js"></script>
+</body>
+</html>

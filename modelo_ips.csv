@@ -1,0 +1,9 @@
+﻿Unidade;IP;Porta;Categoria;Observacao
+UBS Centro;10.10.0.11;80;UBS;Roteador principal
+UBS Jardim;10.10.0.12;80;UBS;Recepção
+EMEF Municipal;10.10.1.20;80;Escolas;Portaria
+EE Dom Pedro;10.10.1.21;80;Escolas;Laboratório
+CRAS Centro;10.10.2.10;80;Social;Recepção
+CREAS Sul;10.10.2.11;80;Social;Administração
+Servidor de Banco;10.10.9.5;80;Sistemas;TI
+Roteador Matriz;10.10.9.1;80;Sistemas;Core

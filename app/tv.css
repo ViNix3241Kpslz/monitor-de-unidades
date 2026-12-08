@@ -1,0 +1,140 @@
+/* =========================================================================
+   Modo TV — painel de parede (tela cheia, alto contraste)
+   ========================================================================= */
+
+.tv-body {
+  min-height: 100vh; margin: 0; display: flex; flex-direction: column;
+  background:
+    radial-gradient(1200px 700px at 50% -20%, rgba(79,70,229,.18), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  overflow: hidden;
+}
+
+/* -------------------------------- Cabeçalho ---------------------------- */
+.tv-head {
+  display: flex; align-items: center; gap: 24px;
+  padding: 18px 28px; border-bottom: 1px solid var(--border);
+  background: rgba(0,0,0,.18);
+  backdrop-filter: blur(6px);
+}
+.tv-brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.tv-logo {
+  width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center;
+  font-size: 24px; background: rgba(79,70,229,.18);
+}
+.tv-brand h1 { margin: 0; font-size: 20px; letter-spacing: .3px; }
+.tv-brand p { margin: 2px 0 0; font-size: 12px; color: var(--text-2); text-transform: capitalize; }
+
+.tv-stats { display: flex; gap: 14px; margin-left: auto; }
+.tv-stat {
+  min-width: 120px; padding: 10px 16px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.tv-stat span { font-size: 9.5px; letter-spacing: .8px; text-transform: uppercase; color: var(--text-3); font-weight: 800; }
+.tv-stat strong { font-size: 24px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.tv-stat.online strong { color: var(--online); }
+.tv-stat.offline strong { color: var(--offline); }
+.tv-stat.warn strong { color: var(--warn); }
+
+.tv-right { display: flex; align-items: center; gap: 14px; }
+.tv-clock { font-size: 34px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+.tv-fs {
+  width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text-2); font-size: 18px;
+}
+.tv-fs:hover { color: var(--brand); border-color: var(--brand); }
+
+/* --------------------------------- Board ------------------------------- */
+.tv-board {
+  flex: 1; min-height: 0; overflow: auto;
+  padding: 18px 28px 8px;
+  display: grid; gap: 18px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+}
+@media (max-width: 1500px) { .tv-board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .tv-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .tv-board { grid-template-columns: 1fr; } }
+
+@media (max-width: 1500px) {
+  .tv-head { gap: 16px; padding: 14px 20px; }
+  .tv-stat { min-width: 100px; padding: 8px 12px; }
+  .tv-stat strong { font-size: 20px; }
+}
+@media (max-width: 1100px) {
+  .tv-head { flex-wrap: wrap; }
+  .tv-stats { order: 3; width: 100%; margin-left: 0; gap: 8px; }
+  .tv-stat { flex: 1 1 0; min-width: 0; }
+  .tv-clock { font-size: 26px; }
+}
+@media (max-width: 760px) {
+  .tv-brand p { display: none; }
+  .tv-clock, .tv-fs { display: none; }
+  .tv-stat { padding: 7px 9px; }
+  .tv-stat strong { font-size: 18px; }
+  .tv-stat span { font-size: 8.5px; letter-spacing: .4px; }
+  .tv-board { padding: 14px 16px 6px; }
+  .tv-foot { padding: 10px 16px; font-size: 10px; }
+}
+
+.tv-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tv-col h2 {
+  margin: 0; font-size: 13px; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--text-2); display: flex; align-items: center; gap: 8px;
+}
+.tv-col h2 b { margin-left: auto; color: var(--text-3); font-size: 12px; }
+
+.tv-card {
+  position: relative; border-radius: 14px; padding: 12px 14px;
+  background: var(--surface); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 6px;
+  transition: background .3s, border-color .3s;
+}
+.tv-card::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+  border-radius: 14px 0 0 14px; background: var(--idle);
+}
+.tv-card.online::before { background: var(--online); }
+.tv-card.offline::before { background: var(--offline); }
+.tv-card.online { border-color: rgba(22,163,74,.35); }
+.tv-card.offline { border-color: rgba(220,38,38,.45); background: rgba(220,38,38,.07); animation: tvPulse 2.4s ease-in-out infinite; }
+
+@keyframes tvPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,.0); }
+  50% { box-shadow: 0 0 0 6px rgba(220,38,38,.10); }
+}
+
+.tv-card-top { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.tv-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--idle); flex: none; }
+.tv-card.online .tv-dot { background: var(--online); box-shadow: 0 0 0 3px var(--online-bg); }
+.tv-card.offline .tv-dot { background: var(--offline); box-shadow: 0 0 0 3px var(--offline-bg); }
+.tv-card h3 {
+  margin: 0; font-size: 14.5px; font-weight: 750;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tv-card .tv-ip { font-size: 11.5px; color: var(--text-2); font-family: ui-monospace, Consolas, monospace; }
+.tv-meta { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-2); }
+.tv-meta .lat { font-weight: 750; color: var(--text); }
+.tv-meta .up { margin-left: auto; font-weight: 750; }
+.tv-meta .up.good { color: var(--online); }
+.tv-meta .up.warn { color: var(--warn); }
+.tv-meta .up.bad { color: var(--offline); }
+
+.tv-spark { display: flex; gap: 2px; height: 6px; }
+.tv-spark i { flex: 1; border-radius: 2px; background: var(--online); min-width: 0; }
+.tv-spark i.warn { background: var(--warn); }
+.tv-spark i.bad { background: var(--offline); }
+.tv-spark i.empty { background: var(--border); }
+
+/* --------------------------------- Rodapé ------------------------------ */
+.tv-foot {
+  display: flex; justify-content: space-between; gap: 16px;
+  padding: 10px 28px; border-top: 1px solid var(--border);
+  font-size: 11px; color: var(--text-3); background: rgba(0,0,0,.18);
+}
+.tv-foot.warn { color: var(--warn); }
+
+/* Modo tela cheia: mais respiro */
+.tv-body:fullscreen .tv-board { padding: 22px 34px 10px; }

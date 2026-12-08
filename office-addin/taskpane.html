@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitor de Unidades — Excel Add-in</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="taskpane.css">
+</head>
+<body>
+  <div class="pane">
+
+    <header class="pane-head">
+      <div class="brand">
+        <div class="brand-mark">IP</div>
+        <div>
+          <h1>Monitor de Unidades</h1>
+          <p>Importar · verificar · exportar</p>
+        </div>
+      </div>
+      <div class="agent-line">
+        <span class="agent-dot" id="agentDot"></span>
+        <span id="agentText">Conectando ao servidor...</span>
+      </div>
+    </header>
+
+    <div class="pane-body">
+      <div class="stat-grid">
+        <div class="stat"><span>TOTAL</span><strong id="statTotal">0</strong></div>
+        <div class="stat"><span>ONLINE</span><strong class="on" id="statOnline">0</strong></div>
+        <div class="stat"><span>OFFLINE</span><strong class="off" id="statOffline">0</strong></div>
+      </div>
+
+      <div class="toolbar">
+        <button class="btn btn-primary" id="btnImportar">⬆ Importar da planilha</button>
+        <div class="btn-row">
+          <button class="btn" id="btnVerificar">🔄 Verificar agora</button>
+          <button class="btn btn-dark" id="btnExportar">⬇ Exportar status</button>
+        </div>
+        <button class="btn btn-add" id="btnAdicionar">＋ Adicionar IP manualmente</button>
+      </div>
+
+      <form class="add-form" id="addForm" hidden>
+        <div class="add-form-title" id="addFormTitle">Adicionar IP</div>
+        <div class="add-form-grid">
+          <label>Nome / Unidade
+            <input type="text" id="addName" placeholder="UBS Centro" maxlength="80">
+          </label>
+          <label>IP
+            <input type="text" id="addIp" placeholder="10.10.0.11" required autocomplete="off">
+          </label>
+          <label>Porta
+            <input type="number" id="addPort" value="80" min="1" max="65535" step="1">
+          </label>
+          <label>Unidade
+            <select id="addCat"></select>
+          </label>
+        </div>
+        <div class="add-form-actions">
+          <button type="button" class="btn" id="btnCancelAdd">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveAdd">Adicionar</button>
+        </div>
+      </form>
+
+      <label class="setting">
+        Timeout (ms)
+        <input type="number" id="cfgTimeout" value="1200" min="200" max="10000" step="100">
+      </label>
+
+      <label class="check-line">
+        <input type="checkbox" id="chkReplace">
+        <span>Substituir a lista ao importar <small>(desmarcado = somar aos IPs existentes)</small></span>
+      </label>
+
+      <div class="list-tools">
+        <input type="search" id="txtBusca" class="search" placeholder="🔎 Filtrar por nome ou IP...">
+        <button class="btn btn-clear" id="btnLimpar" type="button" title="Remover todos os IPs do painel">🗑</button>
+      </div>
+
+      <div class="progress" id="progress" hidden>
+        <div class="progress-bar"><span id="progressBar"></span></div>
+        <span id="progressText">Verificando...</span>
+      </div>
+
+      <div class="groups" id="groups"></div>
+
+      <div class="hint" id="hint">
+        <b>Como usar</b><br>
+        1. Selecione a aba com a lista de IPs.<br>
+        2. Clique em <b>Importar da planilha</b> — a lista é somada à existente.<br>
+        3. Use <b>Verificar agora</b> e depois <b>Exportar status</b>.<br>
+        <small>Adicione IPs à mão em <b>＋ Adicionar IP</b>, edite com ✎ e exclua com ✕.</small>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+  </div>
+
+  <script src="taskpane.js"></script>
+</body>
+</html>

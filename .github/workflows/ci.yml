@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Testes (Node 24)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validar sintaxe
+        run: npm run check
+      - name: Rodar suíte
+        run: npm test
+
+  docker:
+    name: Imagem Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar Compose
+        run: docker compose config
+      - name: Build
+        run: docker build -t monitor-de-unidades:ci .
+      - name: Subir e checar health
+        run: |
+          docker run -d --name monitor-ci --cap-add NET_RAW -p 8787:8787 monitor-de-unidades:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8787/api/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs monitor-ci
+          exit 1
