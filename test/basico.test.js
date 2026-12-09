@@ -53,7 +53,11 @@ test('as páginas principais são servidas', async () => {
 });
 
 test('JS e CSS são servidos', async () => {
-  for (const p of ['/app/app.js', '/app/util.js', '/app/styles.css', '/vendor/xlsx.full.min.js']) {
+  for (const p of [
+    '/app/app.js', '/app/util.js', '/app/styles.css',
+    '/app/outages.js', '/app/spreadsheet.js', '/app/base-panel.js',
+    '/vendor/xlsx.full.min.js',
+  ]) {
     const r = await api.req(p);
     assert.equal(r.status, 200, p);
   }

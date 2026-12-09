@@ -147,8 +147,6 @@
     } catch (_) { /* tenta de novo no próximo login */ }
   }
 
-  const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,31}$/;
-
   function slugUser(value) {
     return String(value ?? '')
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '')

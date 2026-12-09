@@ -14,7 +14,6 @@
 
   const $ = (s) => document.querySelector(s);
   const esc = window.MonitorUtil.esc;
-  const fmtTime = (ts) => (ts ? new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—');
   const pct = (v) => (v == null ? '—' : v.toFixed(1).replace('.', ',') + '%');
   const upClass = (v) => (v == null ? '' : v >= 99 ? 'good' : v >= 90 ? 'warn' : 'bad');
 

@@ -35,7 +35,6 @@ const LDAP_BASE = String(process.env.MONITOR_LDAP_BASE || '').trim();
 const LDAP_BIND_DN = String(process.env.MONITOR_LDAP_BIND_DN || '').trim();
 const LDAP_BIND_PASSWORD = String(process.env.MONITOR_LDAP_BIND_PASSWORD || '');
 const LDAP_DOMAIN = String(process.env.MONITOR_LDAP_DOMAIN || '').trim();
-const LDAP_ENABLED = !!(LDAP_URL && LDAP_BASE);
 
 /* WAL melhora leitura+escrita simultâneas em servidor/Docker. No Windows
    local o padrão continua DELETE para facilitar copiar a pasta. */
@@ -84,7 +83,6 @@ module.exports = {
   LDAP_BIND_DN,
   LDAP_BIND_PASSWORD,
   LDAP_DOMAIN,
-  LDAP_ENABLED,
   JOURNAL_MODE,
   EXTRA_ORIGINS,
   DEFAULT_CATEGORIES,
