@@ -1,14 +1,13 @@
 /* ============================================================
-   Base de unidades de Caieiras/SP — nome, endereço e telefone
+   Base de unidades de Caieiras/SP — nomes e categorias
    ------------------------------------------------------------
    As unidades são carregadas SEM IP — este arquivo guarda apenas
-   nome, categoria, endereço, telefone e observação. Os IPs são
-   cadastrados pelo admin em “Unidades e IPs” e ficam no banco.
+   nome, categoria e observação. Os IPs são cadastrados pelo admin
+   em “Unidades e IPs” e ficam no banco.
 
-   Contatos: site oficial da Prefeitura de Caieiras, Carta de
-   Serviços 2026, CNES/DATASUS, Google Maps e páginas oficiais
-   das unidades. Campos em branco = contato ainda não confirmado
-   (nada foi inventado).
+   Versão pública: endereço e telefone foram removidos para não
+   publicar contatos das unidades. O administrador pode preencher
+   os contatos no painel (ou importar uma planilha).
 
    Este arquivo é lido pelo painel web e pelo script de seed do
    banco SQLite (servidor/seed-caieiras.js).

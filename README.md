@@ -2,7 +2,7 @@
 
 Sistema de monitoramento de unidades. Cada unidade tem **nome, categoria, telefone, endereço e observação** e pode ter **vários IPs** (com porta e rótulo). O painel verifica quem está online/offline, mantém histórico e exporta tudo para Excel.
 
-> **Base de Caieiras inclusa:** 93 unidades com **nome, endereço e telefone reais** (87 com contato confirmado). As unidades vêm **sem IP**; o administrador cadastra os IPs depois em **Unidades e IPs**. Na primeira abertura a base é carregada sozinha; o botão **🌐** no topo permite mesclar ou completar contatos sem sobrescrever nada.
+> **Base de Caieiras inclusa:** 93 unidades com **nome e categoria**. As unidades vêm **sem IP** e, nesta **versão pública**, também **sem endereço e telefone** (contatos removidos para não publicar dados das unidades). O administrador preenche os contatos ou importa uma planilha em **Unidades e IPs**. Na primeira abertura a base é carregada sozinha; o botão **🌐** no topo permite mesclar ou completar contatos sem sobrescrever nada.
 
 > **Sem instalação:** o projeto já inclui o runtime e o banco; basta dar duplo clique em `iniciar-servidor.bat`. A biblioteca de Excel fica em `vendor/` (funciona offline). O painel **sempre** fala com o servidor: não há mais modo `file://` nem gravação pelo navegador.
 >
@@ -46,7 +46,7 @@ Projeto Padrão/
 │   ├── auth.css             # Tela de login, menu do usuário e modo leitura
 │   ├── users.js             # Gerenciador de usuários (somente Admin)
 │   ├── users.css            # Visual do gerenciador de usuários
-│   ├── base-caieiras.js     # 93 unidades com nome, endereço e telefone (sem IP)
+│   ├── base-caieiras.js     # 93 unidades com nome (sem contatos na versão pública)
 │   ├── admin.css            # Visual do painel administrativo
 │   └── admin.js             # Lógica do painel administrativo
 ├── servidor/
