@@ -238,11 +238,11 @@ O script cria um backup automático `banco.db.bak-AAAAMMDD-HHMMSS`, substitui as
 ### Testes e verificação
 
 ```bash
-node --test --test-concurrency=1 test/    # sobe o servidor real com banco temporário e roda a suíte
+node --test --test-concurrency=1 "test/**/*.test.js"   # sobe o servidor real com banco temporário e roda a suíte
 node --check servidor/servidor.js   # checagem de sintaxe (repita para os demais JS)
 ```
 
-No Windows, se o PowerShell bloquear `npm`, use `npm.cmd test` ou o comando `node --test test/` acima.
+No Windows, se o PowerShell bloquear `npm`, use `npm.cmd test` ou o comando `node --test --test-concurrency=1 "test/**/*.test.js"` acima.
 
 A suíte não usa dependências e cobre status/páginas, arquivos internos e path traversal, escrita sem sessão, CORS/CSRF, login/cookie, **login e usuários do painel no servidor**, **token do add-in**, **parsers LDIF/LDAP e `net user`**, **relatório de quedas por unidade**, limite de corpo, CRUD de unidades/IPs, importação, histórico/incidentes, resumo horário de 30 dias, rotas do admin e a interpretação do ping (Windows/Linux, 0%/50%/100% de perda).
 

@@ -1,7 +1,7 @@
 # 🔐 Segurança — Monitor de Unidades 3.8
 
 Este documento resume as correções aplicadas sobre os achados da avaliação técnica.
-A suíte `node --test test/` cobre boa parte delas.
+A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte delas.
 
 ## Achados corrigidos
 
