@@ -176,6 +176,33 @@ test('unidade inexistente devolve relatório vazio', async () => {
   assert.equal(r.data.unitName, null);
 });
 
+test('filtro por bloco mostra só as unidades daquela aba', async () => {
+  const r = await api.req('/api/report/outages?days=0&cat=ubs');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.category, 'ubs');
+  assert.equal(r.data.categoryLabel, 'UBS');
+  assert.equal(r.data.unitId, null);
+  assert.ok(r.data.totals.units > 0);
+  assert.ok(r.data.items.every(u => u.category === 'ubs'));
+  assert.ok(r.data.items.some(u => u.unitId === unitId && u.count === 3));
+});
+
+test('bloco inexistente devolve relatório vazio', async () => {
+  const r = await api.req('/api/report/outages?days=0&cat=nao_existe');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.items.length, 0);
+  assert.equal(r.data.totals.incidents, 0);
+});
+
+test('bloco combina com intervalo personalizado de datas', async () => {
+  const r = await api.req('/api/report/outages?from=2000-01-01&to=2000-01-31&cat=ubs');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.custom, true);
+  assert.equal(r.data.category, 'ubs');
+  assert.equal(r.data.totals.incidents, 0);
+  assert.ok(r.data.items.every(u => u.category === 'ubs'));
+});
+
 test('relatório ordena as unidades com mais quedas primeiro', async () => {
   const r = await api.req('/api/report/outages?days=0');
   const counts = r.data.items.map(u => u.count);

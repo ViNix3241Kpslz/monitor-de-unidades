@@ -92,6 +92,8 @@
     outageTo: '',
     outageUnit: null,
     outageUnitName: '',
+    outageCategory: null,
+    outageCategoryLabel: '',
     outageReq: 0,
     supervisorOk: false,
     serverPoll: null,
@@ -978,7 +980,9 @@
       ? rowsHtml
       : (state.outageUnit
         ? '<div class="digest-empty">Unidade não encontrada ou removida.</div>'
-        : '<div class="digest-empty">Nenhuma unidade cadastrada.</div>');
+        : (state.outageCategory
+          ? '<div class="digest-empty">Nenhuma unidade neste bloco.</div>'
+          : '<div class="digest-empty">Nenhuma unidade cadastrada.</div>'));
 
     const parts = [
       `${t.incidents} queda(s)`,
@@ -1011,6 +1015,7 @@
       params.set('days', String(state.outageDays));
     }
     if (state.outageUnit) params.set('unit', state.outageUnit);
+    else if (state.outageCategory) params.set('cat', state.outageCategory);
 
     try {
       const res = await fetchWithTimeout(`${API_BASE}/api/report/outages?${params.toString()}`, { cache: 'no-store' }, 8000);
@@ -1032,17 +1037,26 @@
 
   function updateOutageHeader() {
     const unit = state.outageUnit;
-    $('#outageUnitBar').hidden = !unit;
-    $('#outageUnitName').textContent = state.outageUnitName || '—';
-    $('#outagesTitle').textContent = unit ? 'Relatório de quedas da unidade' : 'Relatório de quedas';
+    const cat = state.outageCategory;
+    const scoped = !!(unit || cat);
+    $('#outageUnitBar').hidden = !scoped;
+    $('#outageScopeLabel').textContent = cat && !unit ? 'Bloco' : 'Unidade';
+    $('#outageUnitName').textContent = cat && !unit ? (state.outageCategoryLabel || '—') : (state.outageUnitName || '—');
+    $('#outagesTitle').textContent = unit
+      ? 'Relatório de quedas da unidade'
+      : (cat ? 'Relatório de quedas do bloco' : 'Relatório de quedas');
     $('#outagesSub').textContent = unit
       ? `Quedas, tempo fora do ar e tempo online de ${state.outageUnitName || 'uma unidade'}, no período escolhido.`
-      : 'Quedas, tempo fora do ar e tempo online por unidade, no período escolhido.';
+      : (cat
+        ? `Quedas, tempo fora do ar e tempo online de ${state.outageCategoryLabel || 'um bloco'}, no período escolhido.`
+        : 'Quedas, tempo fora do ar e tempo online por unidade, no período escolhido.');
   }
 
-  function openOutages(unitId, unitName) {
+  function openOutages(unitId, unitName, category, categoryLabel) {
     state.outageUnit = unitId || null;
     state.outageUnitName = unitId ? (unitName || '') : '';
+    state.outageCategory = category || null;
+    state.outageCategoryLabel = category ? (categoryLabel || '') : '';
     showModal('modalOutages');
     updateOutageHeader();
     const custom = !!(state.outageFrom || state.outageTo);
@@ -1074,6 +1088,7 @@
       `Período: ${outagePeriodLabel(data)}`,
     ];
     if (data.unitName) lines.push(`Unidade: ${data.unitName}`);
+    if (data.categoryLabel) lines.push(`Bloco: ${data.categoryLabel}`);
     if (data.since) lines.push(`De: ${new Date(data.since).toLocaleString('pt-BR')}`);
     if (data.until) lines.push(`Até: ${new Date(data.until).toLocaleString('pt-BR')}`);
     lines.push(
@@ -1119,8 +1134,9 @@
     const url = URL.createObjectURL(blob);
     const d = new Date(data.generatedMs);
     const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-    const slug = data.unitName
-      ? data.unitName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 40)
+    const slugSource = data.unitName || data.categoryLabel || '';
+    const slug = slugSource
+      ? slugSource.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 40)
       : '';
     const a = document.createElement('a');
     a.href = url;
@@ -1323,6 +1339,7 @@
           <div class="col-list" data-cat="${cat.key}">${itemsHtml}</div>
         </div>
         <div class="col-actions">
+          <button class="btn-report-col" data-action="category-report" data-cat="${cat.key}" data-label="${esc(cat.label)}" title="Relatório de quedas de ${esc(cat.label)}">📄 Relatório do bloco</button>
           ${editable ? `
           <button class="btn-add-col" data-action="add" data-cat="${cat.key}" title="Cadastrar uma unidade nesta categoria">+ Unidade</button>
           <button class="btn-import" data-action="import" data-cat="${cat.key}">ImportList</button>
@@ -2637,6 +2654,7 @@
       else if (action === 'export') openExport(cat);
       else if (action === 'test') checkOne(id);
       else if (action === 'unit-report') openOutages(id, btn.dataset.name || '');
+      else if (action === 'category-report') openOutages(null, '', cat, btn.dataset.label || '');
       else if (action === 'edit') openAdd(id);
       else if (action === 'delete-ip') deleteTarget(btn.dataset.unit, id);
       else if (action === 'delete-unit') deleteUnit(id);

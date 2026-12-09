@@ -730,6 +730,10 @@ function categoryKeys() {
 function validCategory(key) {
   return !!db.prepare('SELECT 1 FROM categories WHERE key = ?').get(String(key || ''));
 }
+function categoryLabel(key) {
+  const row = db.prepare('SELECT label FROM categories WHERE key = ?').get(String(key || ''));
+  return row ? row.label : String(key || '');
+}
 function fallbackCategory() {
   const keys = categoryKeys();
   return keys.includes('sistemas') ? 'sistemas' : (keys[0] || 'sistemas');
@@ -1152,7 +1156,7 @@ function dailyReport() {
    apenas pelo tempo em que esteve fora dentro do período. A
    disponibilidade usa o resumo horário (checks_hourly), mantido por mais
    tempo que as amostras cruas. */
-function outageReport(days = 0, fromMs = null, toMs = null, unitId = null) {
+function outageReport(days = 0, fromMs = null, toMs = null, unitId = null, category = null) {
   const now = Date.now();
   const hasFrom = Number.isFinite(fromMs);
   const hasTo = Number.isFinite(toMs);
@@ -1161,8 +1165,13 @@ function outageReport(days = 0, fromMs = null, toMs = null, unitId = null) {
   let until = hasTo ? toMs : now;
   if (until < since) { const swap = since; since = until; until = swap; }
   const windowMs = Math.max(0, until - since);
-  const filter = unitId ? ' AND t.unit_id = ?' : '';
-  const filterArgs = unitId ? [unitId] : [];
+
+  // Filtros opcionais: uma unidade ou um bloco (categoria) inteiro.
+  const scopeConds = [];
+  const scopeArgs = [];
+  if (unitId) { scopeConds.push('t.unit_id = ?'); scopeArgs.push(unitId); }
+  if (category) { scopeConds.push('u.category = ?'); scopeArgs.push(category); }
+  const filter = scopeConds.length ? ' AND ' + scopeConds.join(' AND ') : '';
 
   // Incidentes com qualquer sobreposição com a janela.
   const rows = db.prepare(`
@@ -1173,7 +1182,7 @@ function outageReport(days = 0, fromMs = null, toMs = null, unitId = null) {
     JOIN units u ON u.id = t.unit_id
     WHERE i.started_ms <= ? AND (i.ended_ms IS NULL OR i.ended_ms >= ?)${filter}
     ORDER BY i.started_ms ASC
-  `).all(until, since, ...filterArgs);
+  `).all(until, since, ...scopeArgs);
 
   // Disponibilidade: amostras horárias dentro da janela.
   const hourly = db.prepare(`
@@ -1181,13 +1190,19 @@ function outageReport(days = 0, fromMs = null, toMs = null, unitId = null) {
            COUNT(*) AS hours, SUM(h.total) AS total, SUM(h.online) AS online
     FROM checks_hourly h
     JOIN unit_ips t ON t.id = h.ip_id
+    JOIN units u ON u.id = t.unit_id
     WHERE h.hour_ms >= ? AND h.hour_ms <= ?${filter}
     GROUP BY h.ip_id, t.unit_id
-  `).all(since, until, ...filterArgs);
+  `).all(since, until, ...scopeArgs);
 
-  const units = unitId
-    ? db.prepare('SELECT id, name, category FROM units WHERE id = ?').all(unitId)
-    : db.prepare('SELECT id, name, category FROM units ORDER BY name COLLATE NOCASE').all();
+  let units;
+  if (unitId) {
+    units = db.prepare('SELECT id, name, category FROM units WHERE id = ?').all(unitId);
+  } else if (category) {
+    units = db.prepare('SELECT id, name, category FROM units WHERE category = ? ORDER BY name COLLATE NOCASE').all(category);
+  } else {
+    units = db.prepare('SELECT id, name, category FROM units ORDER BY name COLLATE NOCASE').all();
+  }
   const ipRows = new Map(db.prepare('SELECT id, unit_id, ip, port, label FROM unit_ips').all()
     .map(r => [r.id, r]));
 
@@ -1319,6 +1334,8 @@ function outageReport(days = 0, fromMs = null, toMs = null, unitId = null) {
     custom,
     unitId: unitId || null,
     unitName: units.length === 1 && unitId ? units[0].name : null,
+    category: category || null,
+    categoryLabel: category ? categoryLabel(category) : null,
     since: since > 0 ? since : null,
     until,
     windowMs: since > 0 ? windowMs : null,
@@ -2518,8 +2535,10 @@ async function handleApi(req, res, url) {
     const toMs = parseReportDay(url.searchParams.get('to'), true);
     const unitRaw = String(url.searchParams.get('unit') || '').trim();
     const unitId = unitRaw && unitRaw.length <= 64 ? unitRaw : null;
+    const catRaw = String(url.searchParams.get('cat') || '').trim();
+    const category = catRaw && catRaw.length <= 64 ? catRaw : null;
     const hasRange = Number.isFinite(fromMs) || Number.isFinite(toMs);
-    return json(res, 200, outageReport(hasRange ? 0 : days, fromMs, toMs, unitId));
+    return json(res, 200, outageReport(hasRange ? 0 : days, fromMs, toMs, unitId, category));
   }
   if (p === '/api/incidents' && method === 'GET') {
     const hours = Math.min(8760, Math.max(1, Number(url.searchParams.get('hours')) || 168));

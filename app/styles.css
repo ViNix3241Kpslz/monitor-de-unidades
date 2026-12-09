@@ -584,6 +584,9 @@ body.is-checking .scan-track { box-shadow: 0 0 0 3px rgba(79,70,229,.08); }
 .col-add-btn:hover { background: rgba(79,70,229,.08); }
 .col-actions .btn-import:hover { background: var(--brand); color: #fff; border-color: var(--brand); }
 .col-actions .btn-export:hover { background: var(--text); color: var(--surface); border-color: var(--text); }
+.col-actions .btn-report-col { grid-column: 1 / -1; color: var(--brand); border-color: var(--brand); }
+.col-actions .btn-report-col:hover { background: rgba(79,70,229,.09); }
+.col-actions .col-locked { grid-column: 1 / -1; text-align: center; font-size: 11px; color: var(--text-3); padding: 4px 0; }
 
 /* ------------------------------- Footer ------------------------------- */
 .footer {
