@@ -77,7 +77,6 @@ Projeto Padrão/
 │   ├── confiar-certificado.bat # Instala o certificado local no usuário
 │   └── certs/               # Certificado local (CA:FALSE, só localhost)
 ├── iniciar-servidor.bat     # Atalho na raiz do projeto
-├── modelo_ips.csv           # Exemplo de planilha
 └── README.md
 ```
 

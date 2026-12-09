@@ -3123,7 +3123,7 @@ const MIME = {
 /* Lista de permitidos: apenas o que o painel precisa. Isso elimina
    path traversal, acesso ao banco/logs e a arquivos do servidor. */
 const STATIC_FILES = new Set([
-  '/index.html', '/admin.html', '/tv.html', '/relatorio.html', '/modelo_ips.csv',
+  '/index.html', '/admin.html', '/tv.html', '/relatorio.html',
 ]);
 const STATIC_DIRS = ['/app/', '/vendor/'];
 
