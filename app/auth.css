@@ -343,9 +343,6 @@ html[data-role="viewer"] .user-avatar {
   background: linear-gradient(135deg, #d97706, #f59e0b);
   box-shadow: 0 4px 10px rgba(217, 119, 6, .32);
 }
-.user-meta { display: grid; line-height: 1.15; }
-.user-meta b { font-size: 11.5px; }
-.user-meta small { font-size: 9.5px; color: var(--text-3); font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
 .user-caret { font-size: 9px; color: var(--text-3); transition: .18s; }
 .user-chip[aria-expanded="true"] .user-caret { transform: rotate(180deg); }
 
@@ -525,7 +522,6 @@ body.app-locked > :not(#lockGate) {
 @media (max-width: 560px) {
   .auth-gate { padding: 16px 12px 12px; }
   .auth-card h2 { font-size: 21px; }
-  .user-meta { display: none; }
   .user-chip { padding: 5px; }
   .user-caret { display: none; }
   .role-banner { align-items: flex-start; }

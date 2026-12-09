@@ -11,8 +11,6 @@
   const IS_LOCAL_HOST = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(location.hostname);
   // O supervisor só existe na máquina que roda o servidor.
   // No Docker o servidor informa supervisor:false e o controle local é escondido.
-  let SUPERVISOR_URL = IS_LOCAL_HOST ? `http://${location.hostname}:8788` : '';
-  let supervisorEnabled = true;
 
   /* Abrir o HTML por duplo clique (file://) não tem acesso ao banco. Em vez de
      parecer que o painel "quebrou", mostramos como abrir corretamente. */
@@ -104,6 +102,8 @@
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const uid = () => 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
   const esc = window.MonitorUtil.esc;
+  const fetchWithTimeout = window.MonitorUtil.fetchWithTimeout;
+  const isPublicIp = window.MonitorUtil.isPublicIp;
   const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
   const digitsOf = (s) => String(s ?? '').replace(/\D+/g, '');
 
@@ -297,25 +297,9 @@
     return new Date(ts).toLocaleTimeString('pt-BR');
   }
 
-  /* ----------------------- IP público x privado ------------------------ */
-  function isPublicIp(ip) {
-    const s = String(ip ?? '').trim();
-    if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(s)) return false;
-    const p = s.split('.').map(Number);
-    if (p.some(n => n > 255)) return false;
-    const [a, b, c] = p;
-    if (a === 0 || a === 10 || a === 127) return false;            // reservados / loopback
-    if (a === 100 && b >= 64 && b <= 127) return false;            // CGNAT
-    if (a === 169 && b === 254) return false;                      // link-local
-    if (a === 172 && b >= 16 && b <= 31) return false;             // faixa privada
-    if (a === 192 && b === 168) return false;                      // faixa privada
-    if (a === 192 && b === 0 && c === 0) return false;             // IETF
-    if (a === 198 && (b === 18 || b === 19)) return false;         // benchmark
-    if (a === 198 && b === 51 && c === 100) return false;          // documentação
-    if (a === 203 && b === 0 && c === 113) return false;           // documentação
-    if (a >= 224) return false;                                    // multicast / reservado
-    return true;
-  }
+  /* ----------------------------- Interface ----------------------------- */
+  const ui = window.MonitorUI.create({ state, $, $$, esc });
+  const { toast, beep, notify, copyToClipboard, showModal, hideModal } = ui;
 
   /* ----------------------- Base de Caieiras ---------------------------- */
   const basePanel = window.MonitorBase.create({
@@ -328,74 +312,6 @@
     baseEntries, baseStatsHtml, renderBaseList, openBaseModal,
     refreshBaseBanner, applyCaieirasBase, autoSeedBase,
   } = basePanel;
-
-  function toast(msg, type = '', ms = 3200, action = null) {
-    const stack = $('#toastStack');
-    if (!stack) return;
-    const el = document.createElement('div');
-    el.className = 'toast' + (type ? ' ' + type : '');
-    const icons = { ok: '✅', err: '⛔', warn: '⚠️' };
-    el.innerHTML = `<span>${icons[type] || 'ℹ️'}</span><span class="toast-msg">${esc(msg)}</span>`;
-    let done = false;
-    const dismiss = () => {
-      if (done) return;
-      done = true;
-      el.classList.add('out');
-      setTimeout(() => el.remove(), 260);
-    };
-    if (action && action.label) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'toast-action';
-      b.textContent = action.label;
-      b.addEventListener('click', () => { dismiss(); if (typeof action.onClick === 'function') action.onClick(); });
-      el.appendChild(b);
-    }
-    stack.appendChild(el);
-    setTimeout(dismiss, ms);
-  }
-
-  function beep(kind = 'ok') {
-    if (!state.settings.sound) return;
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = kind === 'fail' ? 220 : 880;
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.16);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(); osc.stop(ctx.currentTime + 0.18);
-      setTimeout(() => ctx.close(), 400);
-    } catch (_) { /* áudio indisponível */ }
-  }
-
-  function notify(title, body) {
-    if (!state.settings.notify) return;
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    try { new Notification(title, { body, icon: '' }); } catch (_) {}
-  }
-
-  async function copyToClipboard(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch (_) {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        ta.remove();
-        return ok;
-      } catch (_) { return false; }
-    }
-  }
 
   /* --------------------------- Persistência ---------------------------- */
   /* O banco é a fonte da verdade. O navegador guarda só preferências e a
@@ -458,16 +374,7 @@
       state.serverMode = true;
       state.serverSampler = !!data.sampler;
       state.serverInfo = data;
-      if (data.supervisor === false) {
-        supervisorEnabled = false;
-        SUPERVISOR_URL = '';
-        const btn = $('#btnServer');
-        if (btn) btn.hidden = true;
-        const ind = $('#srvIndicator');
-        if (ind) ind.hidden = true;
-        const info = $('#srvLogLink');
-        if (info) info.hidden = true;
-      }
+      if (data.supervisor === false) serverControl.disable();
       setDbBadge('ok');
       refreshServerControl();
       await loadFromServer();
@@ -541,124 +448,6 @@
     setDbBadge('ok');
   }
 
-  /* ------------------------- Controle do servidor ---------------------- */
-  async function supervisorFetch(path, options = {}) {
-    if (!SUPERVISOR_URL) throw new Error('controle local indisponível');
-    const res = await fetch(SUPERVISOR_URL + path, { ...options, cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return res.json();
-  }
-
-  function updateServerModal(s) {
-    const dot = $('#srvDot');
-    if (!dot) return;
-    const start = $('#btnSrvStart'), stop = $('#btnSrvStop'), restart = $('#btnSrvRestart');
-
-    if (!s) {
-      dot.className = 'srv-dot off';
-      $('#srvStatus').textContent = 'Controle indisponível';
-      $('#srvInfo').textContent = 'Inicie pelo atalho iniciar-servidor.bat (supervisor).';
-      start.disabled = true; stop.disabled = true; restart.disabled = true;
-      return;
-    }
-    dot.className = 'srv-dot ' + (s.running ? 'on' : 'off');
-    $('#srvStatus').textContent = s.running ? 'Servidor em execução' : 'Servidor desligado';
-    const up = s.uptime ? (s.uptime < 60 ? `${s.uptime}s` : `${Math.floor(s.uptime / 60)}min`) : '—';
-    $('#srvInfo').textContent = s.running
-      ? `pid ${s.pid} · porta ${s.serverPort} · no ar há ${up}${s.restarts ? ` · ${s.restarts} reinício(s)` : ''}`
-      : 'Use Ligar para subir de novo (os dados do navegador continuam aqui).';
-    start.disabled = !!s.running;
-    stop.disabled = !s.running;
-    restart.disabled = !s.running;
-  }
-
-  async function refreshServerControl() {
-    if (!supervisorEnabled || !SUPERVISOR_URL) return null;
-    const ind = $('#srvIndicator');
-    try {
-      const s = await supervisorFetch('/status');
-      state.supervisorOk = true;
-      if (ind) { ind.classList.remove('off'); ind.classList.toggle('on', !!s.running); }
-      updateServerModal(s);
-      return s;
-    } catch (_) {
-      state.supervisorOk = false;
-      if (ind) { ind.classList.add('off'); ind.classList.remove('on'); }
-      updateServerModal(null);
-      return null;
-    }
-  }
-
-  async function serverAction(path) {
-    try {
-      return await supervisorFetch(path, { method: 'POST' });
-    } catch (e) {
-      toast('Não foi possível falar com o supervisor do servidor.', 'err', 5000);
-      return null;
-    }
-  }
-
-  function openServerModal() {
-    if (!allowEdit('controlar o servidor')) return;
-    if (!supervisorEnabled || !SUPERVISOR_URL) {
-      toast('No Docker o servidor é controlado pelo Docker (docker compose restart).', 'warn', 6000);
-      return;
-    }
-    showModal('modalServer');
-    refreshServerControl();
-    clearInterval(state.serverPoll);
-    state.serverPoll = setInterval(() => {
-      if ($('#modalServer').hidden) { clearInterval(state.serverPoll); return; }
-      refreshServerControl();
-    }, 2500);
-  }
-
-  async function waitServerUp(maxMs = 9000) {
-    const started = Date.now();
-    while (Date.now() - started < maxMs) {
-      await new Promise(r => setTimeout(r, 600));
-      try {
-        const r = await fetch(`${API_BASE}/api/status`, { cache: 'no-store' });
-        if (r.ok) return true;
-      } catch (_) { /* ainda subindo */ }
-    }
-    return false;
-  }
-
-  async function stopServerFromPanel() {
-    if (!confirm('Desligar o servidor?\n\nO painel continua aberto e os dados ficam no navegador. Você pode ligar de novo por aqui.')) return;
-    const r = await serverAction('/stop');
-    if (!r) return;
-    state.serverMode = false;
-    setDbBadge('off');
-    updateDownBadge();
-    toast('Servidor desligado.', 'warn');
-    refreshServerControl();
-  }
-
-  async function startServerFromPanel() {
-    const before = await refreshServerControl();
-    if (before && before.running) { toast('O servidor já está rodando.', 'ok'); return; }
-    await serverAction('/start');
-    toast('Ligando o servidor…', 'ok');
-    const ok = await waitServerUp();
-    if (ok) {
-      toast('Servidor no ar. Recarregando o painel…', 'ok');
-      setTimeout(() => location.reload(), 700);
-    } else {
-      toast('O servidor não respondeu. Veja o log no supervisor do servidor.', 'err', 6000);
-      refreshServerControl();
-    }
-  }
-
-  async function restartServerFromPanel() {
-    if (!confirm('Reiniciar o servidor? O painel será recarregado em seguida.')) return;
-    await serverAction('/restart');
-    toast('Reiniciando…', 'ok');
-    const ok = await waitServerUp();
-    if (ok) setTimeout(() => location.reload(), 700);
-    else { toast('O servidor não voltou. Veja o log no supervisor do servidor.', 'err', 6000); refreshServerControl(); }
-  }
   /* --------------------- Histórico de disponibilidade ------------------- */
   function queueSample(item) {
     if (!state.serverMode || state.serverReadOnly) return;
@@ -703,6 +492,12 @@
     } catch (_) { /* silencioso */ }
   }
 
+  /* ----------------------- Saúde e estatísticas ------------------------ */
+  const healthPanel = window.MonitorHealth.create({
+    state, $, isPublicIp, fmtClock, fmtTime,
+  });
+  const { renderHealth, renderStats } = healthPanel;
+
   /* --------------------- Resumo de quedas (17:00) ---------------------- */
   const outages = window.MonitorOutages.create({
     state, API_BASE, $, esc, fetchWithTimeout, showModal, toast, renderHealth,
@@ -713,6 +508,17 @@
     renderOutages, loadOutages, updateOutageHeader, openOutages,
     buildOutagesTxt, downloadOutagesTxt, maybeShowDigest,
   } = outages;
+
+  /* ------------------------- Controle do servidor ---------------------- */
+  const serverControl = window.MonitorServerControl.create({
+    state, API_BASE, $, toast, allowEdit, showModal, setDbBadge, updateDownBadge,
+    initialUrl: IS_LOCAL_HOST ? `http://${location.hostname}:8788` : '',
+  });
+  const {
+    refreshServerControl, openServerModal,
+    startServerFromPanel, stopServerFromPanel, restartServerFromPanel,
+  } = serverControl;
+
 
   function latencySvg(h) {
     const arr = Array.isArray(h && h.msBuckets) ? h.msBuckets : [];
@@ -1000,496 +806,18 @@
     </div>`;
   }
 
-  /* ---------------------- Tooltip flutuante do nome --------------------- */
-  let unitTipEl = null;
-  let unitTipTimer = null;
-  let unitTipId = null;
-
-  function ensureUnitTip() {
-    if (unitTipEl) return unitTipEl;
-    unitTipEl = document.createElement('div');
-    unitTipEl.className = 'unit-tip';
-    unitTipEl.hidden = true;
-    unitTipEl.setAttribute('role', 'tooltip');
-    unitTipEl.addEventListener('mouseenter', () => clearTimeout(unitTipTimer));
-    unitTipEl.addEventListener('mouseleave', () => hideUnitTip(140));
-    unitTipEl.addEventListener('click', (e) => {
-      const edit = e.target.closest('[data-tip-edit]');
-      if (!edit) return;
-      const id = edit.dataset.tipEdit;
-      hideUnitTip();
-      openAdd(id);
-    });
-    document.body.appendChild(unitTipEl);
-    return unitTipEl;
-  }
-
-  function hideUnitTip(delay = 0) {
-    clearTimeout(unitTipTimer);
-    const run = () => {
-      if (!unitTipEl) return;
-      unitTipEl.hidden = true;
-      unitTipId = null;
-    };
-    if (delay) unitTipTimer = setTimeout(run, delay);
-    else run();
-  }
-
-  function phoneHref(phone) {
-    const m = String(phone || '').match(/(?:\+?55\s*)?\(?\d{2}\)?\s*\d{4,5}[-\s]?\d{4}/);
-    return m ? m[0].replace(/\D/g, '') : '';
-  }
-
-  function showUnitTip(nameEl) {
-    const id = nameEl?.dataset?.tipId;
-    if (!id) return;
-    let unit = unitById(id);
-    if (!unit) {
-      const t = targetById(id);
-      if (t) unit = unitById(t.unitId);
-    }
-    if (!unit) { hideUnitTip(); return; }
-    if (unitTipId === id && unitTipEl && !unitTipEl.hidden) return;
-
-    clearTimeout(unitTipTimer);
-    const el = ensureUnitTip();
-    const cat = CATEGORIES.find(c => c.key === unit.category);
-    const tel = phoneHref(unit.phone);
-    const mapsQuery = unit.address || `${unit.name} Caieiras SP`;
-    const rows = [];
-
-    if (unit.phone) {
-      rows.push(`<div class="unit-tip-row"><span class="ico">📞</span><span>${tel ? `<a href="tel:${esc(tel)}">${esc(unit.phone)}</a>` : esc(unit.phone)}</span></div>`);
-    }
-    if (unit.address) {
-      rows.push(`<div class="unit-tip-row"><span class="ico">📍</span><span class="addr">${esc(unit.address)}</span></div>`);
-    }
-    const missing = [];
-    if (!unit.phone) missing.push('telefone');
-    if (!unit.address) missing.push('endereço');
-    if (missing.length) {
-      rows.push(`<div class="unit-tip-empty">Sem ${missing.join(' e ')} cadastrado${missing.length > 1 ? 's' : ''} — use “Editar unidade”.</div>`);
-    }
-
-    const ipRows = unit.ips.length
-      ? unit.ips.map(t => {
-        const pub = isPublicIp(t.ip);
-        return `<div class="unit-tip-row"><span class="ico">🖧</span><span>${esc(addrText(t))} ${pub ? '<span class="ip-pub" title="IP público" aria-label="IP público">🌐</span>' : '<span class="ip-private" title="IP privado">🔒</span>'}${t.label ? `<small class="ip-label">${esc(t.label)}</small>` : ''}</span></div>`;
-      }).join('')
-      : '<div class="unit-tip-empty">Nenhum IP cadastrado nesta unidade.</div>';
-
-    el.innerHTML = `
-      <div class="unit-tip-head">
-        <span class="unit-tip-ico">${cat ? cat.icon : '📍'}</span>
-        <strong>${esc(unit.name)}</strong>
-      </div>
-      ${ipRows}
-      ${rows.join('')}
-      ${unit.note && norm(unit.note) !== norm(unit.name) ? `<div class="unit-tip-note">${esc(unit.note)}</div>` : ''}
-      <div class="unit-tip-actions">
-        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}" target="_blank" rel="noopener">🗺️ Ver no mapa</a>
-        ${canEdit() ? `<button type="button" data-tip-edit="${esc(unit.id)}">✎ Editar unidade</button>` : ''}
-      </div>
-      <i class="unit-tip-arrow"></i>`;
-
-    el.hidden = false;
-    el.classList.remove('above', 'below');
-    el.style.visibility = 'hidden';
-    el.style.left = '0px';
-    el.style.top = '0px';
-
-    const rect = nameEl.getBoundingClientRect();
-    const tipRect = el.getBoundingClientRect();
-    const margin = 10;
-    const above = rect.top > tipRect.height + 18;
-    const left = Math.min(
-      Math.max(8, rect.left + rect.width / 2 - tipRect.width / 2),
-      window.innerWidth - tipRect.width - 8
-    );
-    const top = Math.min(
-      Math.max(8, above ? rect.top - tipRect.height - margin : rect.bottom + margin),
-      Math.max(8, window.innerHeight - tipRect.height - 8)
-    );
-    const arrowX = Math.min(Math.max(14, rect.left + rect.width / 2 - left), Math.max(14, tipRect.width - 14));
-
-    el.style.left = `${Math.round(left)}px`;
-    el.style.top = `${Math.round(top)}px`;
-    el.style.setProperty('--arrow-x', `${Math.round(arrowX)}px`);
-    el.classList.add(above ? 'above' : 'below');
-    el.style.visibility = '';
-    unitTipId = id;
-  }
-
   function statusTitle(st) {
     return { online: 'Online', offline: 'Offline', checking: 'Verificando...', unknown: 'Não verificado' }[st] || 'Desconhecido';
   }
 
-  function renderHealthChart() {
-    const box = $('#healthChart');
-    if (!box) return;
-    const data = state.historyData;
-    const items = data && Array.isArray(data.items) ? data.items : [];
-    const size = Math.min(64, Math.max(12, Number(data && data.buckets) || 48));
-    const sums = new Array(size).fill(0);
-    const nums = new Array(size).fill(0);
-    items.forEach(h => {
-      const arr = Array.isArray(h.msBuckets) ? h.msBuckets : [];
-      arr.forEach((v, i) => {
-        if (i < size && v != null) { sums[i] += v; nums[i]++; }
-      });
-    });
-    const avg = sums.map((v, i) => (nums[i] ? v / nums[i] : null));
-    const values = avg.filter(v => v != null);
-    if (!values.length) {
-      box.innerHTML = '<span class="health-chart-empty">sem amostras</span>';
-      return;
-    }
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const range = Math.max(1, max - min);
-    const W = 120, H = 24, pad = 2;
-    let line = '';
-    let area = '';
-    let pen = false;
-    let firstX = null, lastX = null;
-    avg.forEach((v, i) => {
-      if (v == null) { pen = false; return; }
-      const x = (i / (size - 1)) * W;
-      const y = H - pad - ((v - min) / range) * (H - pad * 2);
-      line += `${pen ? ' L' : ' M'}${x.toFixed(1)} ${y.toFixed(1)}`;
-      if (firstX == null) firstX = x;
-      lastX = x;
-      pen = true;
-    });
-    if (values.length === 1) {
-      const y = (H - pad - ((values[0] - min) / range) * (H - pad * 2)).toFixed(1);
-      line = `M${W - 10} ${y} L${W} ${y}`;
-      firstX = lastX = null;
-    } else if (firstX != null) {
-      area = `${line} L${lastX.toFixed(1)} ${H} L${firstX.toFixed(1)} ${H} Z`;
-    }
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-      <path class="area" d="${area.trim()}"/>
-      <path class="line" d="${line.trim()}"/>
-    </svg>`;
-    box.title = `Latência média dos últimos ${data.hours || 24}h · agora ${Math.round(values[values.length - 1])} ms · pico ${Math.round(max)} ms`;
-  }
-
-  function renderHealth() {
-    const dot = $('#agentIndicator');
-    if (!dot) return;
-    const info = state.serverInfo || {};
-    const online = state.items.filter(i => i.status === 'online');
-    const checked = state.items.filter(i => i.status === 'online' || i.status === 'offline').length;
-    const withMs = online.filter(i => Number.isFinite(i.ms));
-    const avg = withMs.length ? Math.round(withMs.reduce((a, i) => a + i.ms, 0) / withMs.length) : null;
-    const lossValues = online.filter(i => i.loss != null).map(i => i.loss);
-    const avgLoss = lossValues.length ? (lossValues.reduce((a, b) => a + b, 0) / lossValues.length) * 100 : null;
-
-    const pingOk = state.serverMode;
-    dot.className = 'agent-indicator ' + (pingOk ? 'ok' : 'fail');
-    const label = $('#healthPingLabel');
-    const sub = $('#healthPingSub');
-    if (label) label.textContent = pingOk ? 'Ping do servidor ativo' : 'Servidor offline';
-    if (sub) {
-      sub.textContent = pingOk
-        ? `v${info.version || '—'} · TCP + ICMP nativo · ${checked}/${state.items.length} verificados`
-        : 'servidor offline — verificação indisponível';
-    }
-
-    const samplerDot = $('#healthSamplerDot');
-    const sampler = $('#healthSampler');
-    const samplerSub = $('#healthSamplerSub');
-    if (samplerDot) samplerDot.className = 'health-dot ' + (info.sampler || state.settings.monitor ? 'ok' : 'idle');
-    if (sampler) sampler.textContent = info.sampler ? 'Coleta automática' : 'Coleta pelo painel';
-    if (samplerSub) {
-      samplerSub.textContent = info.sampler
-        ? `a cada ${info.samplerInterval || 120}s${info.samplerLast ? ` · última ${fmtClock(info.samplerLast)}` : ' · aguardando'}`
-        : (state.settings.monitor ? `a cada ${state.settings.interval}s` : 'monitoramento pausado');
-    }
-
-    const lat = $('#healthLatency');
-    const latSub = $('#healthLatencySub');
-    const histMs = state.historyData && state.historyData.overallMs != null ? state.historyData.overallMs : null;
-    if (lat) lat.textContent = avg != null ? `${avg} ms` : (histMs != null ? `${histMs} ms` : '—');
-    if (latSub) {
-      if (avgLoss != null) latSub.textContent = `perda média ${avgLoss.toFixed(1).replace('.', ',')}%`;
-      else if (withMs.length) latSub.textContent = `${withMs.length} amostra(s)`;
-      else if (histMs != null) latSub.textContent = 'média das últimas 24h';
-      else latSub.textContent = 'sem amostras';
-    }
-
-    const inc = $('#healthIncidents');
-    const incSub = $('#healthIncidentsSub');
-    const open = state.report ? Number(state.report.openNow) || 0 : 0;
-    if (inc) {
-      if (!state.report) {
-        inc.textContent = 'Carregando…';
-        inc.classList.remove('health-bad');
-      } else {
-        inc.textContent = open ? `${open} em aberto` : 'Sem incidentes';
-        inc.classList.toggle('health-bad', open > 0);
-      }
-    }
-    if (incSub) {
-      const down = state.report ? Number(state.report.today && state.report.today.count) || 0 : 0;
-      incSub.textContent = state.report ? `${down} queda(s) hoje` : 'aguardando resumo';
-    }
-    renderHealthChart();
-  }
-
-  function renderStats() {
-    const units = state.units.length;
-    const total = state.items.length;
-    const online = state.items.filter(i => i.status === 'online').length;
-    const offline = state.items.filter(i => i.status === 'offline').length;
-    const checked = online + offline;
-    const publicCount = state.items.filter(i => isPublicIp(i.ip)).length;
-    $('#statTotal').textContent = units;
-    $('#statOnline').textContent = online;
-    $('#statOffline').textContent = offline;
-    $('#statRate').textContent = checked
-      ? Math.round((online / checked) * 100) + '%'
-      : (state.historyData && state.historyData.overall != null ? Math.round(state.historyData.overall) + '%' : '—');
-    $('#statScan').textContent = fmtTime(state.lastScan);
-    const statPublic = $('#statPublic');
-    if (statPublic) statPublic.textContent = `${total} IP${total === 1 ? '' : 's'} · ${publicCount} público${publicCount === 1 ? '' : 's'}`;
-    const onlineSub = $('#statOnlineSub');
-    if (onlineSub) onlineSub.textContent = checked ? `${Math.round((online / checked) * 100)}% dos verificados` : 'aguardando';
-    const offlineSub = $('#statOfflineSub');
-    if (offlineSub) offlineSub.textContent = checked ? `${Math.round((offline / checked) * 100)}% dos verificados` : 'aguardando';
-    const rateSub = $('#statRateSub');
-    if (rateSub) rateSub.textContent = checked
-      ? `${checked} verificação(ões)`
-      : (state.historyData && state.historyData.overall != null ? 'histórico 24h' : 'sem histórico');
-    const scanSub = $('#statScanSub');
-    if (scanSub) scanSub.textContent = state.settings.monitor ? `próxima em até ${state.settings.interval}s` : 'manual';
-    const withMs = state.items.filter(i => i.status === 'online' && Number.isFinite(i.ms));
-    const avg = withMs.length ? Math.round(withMs.reduce((a, i) => a + i.ms, 0) / withMs.length) : null;
-    const histMs = state.historyData && state.historyData.overallMs != null ? state.historyData.overallMs : null;
-    $('#statLatency').textContent = avg != null ? `${avg} ms` : (histMs != null ? `${histMs} ms` : '—');
-    const latSub = $('#statLatencySub');
-    if (latSub) {
-      const losses = state.items.filter(i => i.status === 'online' && i.loss != null).map(i => i.loss);
-      const loss = losses.length ? (losses.reduce((a, b) => a + b, 0) / losses.length) * 100 : null;
-      if (avg != null) latSub.textContent = loss != null ? `${loss.toFixed(1).replace('.', ',')}% de perda` : 'ping do servidor';
-      else if (histMs != null) latSub.textContent = 'média das últimas 24h';
-      else latSub.textContent = 'sem amostras';
-    }
-    const publicCountEl = $('#publicCount');
-    if (publicCountEl) publicCountEl.textContent = String(publicCount);
-    const filterBtn = $('#btnPublicFilter');
-    if (filterBtn) {
-      filterBtn.classList.toggle('active', state.publicOnly);
-      filterBtn.setAttribute('aria-pressed', String(state.publicOnly));
-      filterBtn.title = state.publicOnly
-        ? 'Mostrando somente IPs públicos — clique para ver todos'
-        : 'Mostrar somente IPs públicos (roteáveis na internet)';
-    }
-    renderHealth();
-  }
-
   /* --------------------------- Monitoramento --------------------------- */
-  function useServerPing() {
-    return state.serverMode;
-  }
-
-  function fetchWithTimeout(url, options = {}, timeout = 1000) {
-    const ctrl = new AbortController();
-    const id = setTimeout(() => ctrl.abort(), timeout);
-    return fetch(url, { ...options, signal: ctrl.signal })
-      .finally(() => clearTimeout(id));
-  }
-
-  async function refreshHealth() {
-    if (!state.serverMode) return;
-    try {
-      const res = await fetchWithTimeout(`${API_BASE}/api/status`, { cache: 'no-store' }, 2500);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data && data.ok) {
-        state.serverInfo = data;
-        state.serverSampler = !!data.sampler;
-        renderHealth();
-      }
-    } catch (_) { /* mantém o último estado conhecido */ }
-  }
-
-  async function serverPing(targets, method) {
-    const list = targets.map(t => ({
-      ip: t.ip, port: t.port, timeout: t.timeout,
-      ...(t.method ? { method: t.method } : {}),
-    }));
-    const wait = Math.min(120000, Math.max(25000, Math.ceil(list.length / 20) * 15000 + 5000));
-    let lastError = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await fetchWithTimeout(`${API_BASE}/api/ping`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          cache: 'no-store',
-          body: JSON.stringify({ targets: list, method }),
-        }, wait);
-        if (!res.ok) {
-          let msg = 'HTTP ' + res.status;
-          try { const body = await res.json(); if (body && body.error) msg = body.error; } catch (_) { /* usa status */ }
-          throw new Error(msg);
-        }
-        const data = await res.json();
-        if (!data || !Array.isArray(data.results)) throw new Error('resposta inválida do servidor');
-        return data.results;
-      } catch (e) {
-        lastError = e;
-        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 500));
-      }
-    }
-    throw lastError || new Error('falha no ping do servidor');
-  }
-
-  function updateScanProgress(done, total) {
-    const track = $('#scanTrack'), fill = $('#scanFill'), label = $('#scanLabel');
-    if (!track || !fill) return;
-    if (!total) { track.hidden = true; return; }
-    track.hidden = false;
-    const pct = Math.min(100, Math.round((done / total) * 100));
-    fill.style.width = pct + '%';
-    if (label) label.textContent = done < total ? `${done}/${total} verificados` : 'Varredura concluída';
-    if (done >= total) {
-      setTimeout(() => { if (!state.checking) track.hidden = true; }, 1100);
-    }
-  }
-
-  function applyResult(item, r) {
-    const prev = item.status;
-    item.status = r.online ? 'online' : 'offline';
-    item.ms = r.online ? (r.ms ?? null) : null;
-    item.loss = r.loss != null ? Number(r.loss) : (r.online ? 0 : 1);
-    item.via = r.via || null;
-    item.lastCheck = Date.now();
-    if (prev !== item.status && (prev === 'online' || prev === 'offline')) {
-      item.lastChange = Date.now();
-      state.flash[item.id] = { kind: item.status, until: Date.now() + 1900 };
-      const msg = `${item.name} (${item.ip}) ficou ${item.status === 'online' ? 'ONLINE' : 'OFFLINE'}`;
-      toast(msg, item.status === 'online' ? 'ok' : 'err');
-      notify(item.status === 'online' ? 'Unidade online' : 'Unidade offline', msg);
-      beep(item.status === 'online' ? 'ok' : 'fail');
-    }
-    queueSample(item);
-  }
-
-  function updateCheckButton(active) {
-    const btn = $('#btnCheckAll');
-    if (!btn) return;
-    btn.disabled = active;
-    btn.innerHTML = active
-      ? '<span class="spin">⟳</span> Verificando...'
-      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> Verificar agora';
-  }
-
-  async function checkAll() {
-    if (state.checking) return;
-    if (!state.items.length) { toast('Cadastre ou importe IPs antes de verificar.', 'warn'); return; }
-    state.checking = true;
-    document.body.classList.add('is-checking');
-    state.checkProgress = { done: 0, total: state.items.length };
-    updateCheckButton(true);
-    updateScanProgress(0, state.items.length);
-    state.items.forEach(i => { i.status = 'checking'; });
-    render();
-
-    const total = state.items.length;
-    let done = 0;
-    let serverOk = false;
-    if (useServerPing()) {
-      const method = state.settings.mode === 'icmp' ? 'icmp' : 'auto';
-      try {
-        for (let i = 0; i < state.items.length; i += 20) {
-          const chunk = state.items.slice(i, i + 20);
-          const results = await serverPing(
-            chunk.map(it => ({ ip: it.ip, port: it.port, timeout: state.settings.timeout, method: it.probe || undefined })),
-            method
-          );
-          chunk.forEach((item, idx) => {
-            applyResult(item, results[idx] || { online: false, ms: null, loss: null, via: 'none' });
-            done++;
-          });
-          state.checkProgress.done = done;
-          updateScanProgress(done, total);
-          render();
-        }
-        serverOk = true;
-      } catch (e) {
-        toast(`Ping do servidor indisponível (${e.message}).`, 'warn', 5000);
-      }
-    }
-
-    if (!serverOk) {
-      toast('Servidor offline: não foi possível verificar. Ligue o servidor (iniciar-servidor.bat).', 'warn', 6000);
-      state.items.forEach(i => {
-        if (i.status === 'checking') {
-          i.status = 'unknown';
-          i.ms = null; i.loss = null; i.via = null;
-        }
-      });
-    }
-
-    state.lastScan = Date.now();
-    state.checking = false;
-    document.body.classList.remove('is-checking');
-    updateCheckButton(false);
-    updateScanProgress(total, total);
-    save();
-    render();
-    setTimeout(loadHistory, 1800);
-    setTimeout(loadDailyReport, 2500);
-  }
-
-  async function checkOne(id) {
-    const item = state.items.find(i => i.id === id);
-    if (!item) return;
-    item.status = 'checking';
-    render();
-    if (!useServerPing()) {
-      item.status = 'unknown';
-      toast('Servidor offline: não é possível verificar agora.', 'warn', 4000);
-      render();
-      return;
-    }
-    let r = null;
-    try {
-      const arr = await serverPing([{ ip: item.ip, port: item.port, timeout: state.settings.timeout, method: item.probe || undefined }],
-        state.settings.mode === 'icmp' ? 'icmp' : 'auto');
-      if (arr[0]) r = arr[0];
-    } catch (err) {
-      item.status = 'unknown';
-      toast(`Ping do servidor indisponível: ${err.message}`, 'warn', 5000);
-      render();
-      return;
-    }
-    applyResult(item, r || { online: false, ms: null, loss: null, via: 'none' });
-    state.lastScan = Date.now();
-    save();
-    render();
-    setTimeout(loadHistory, 1800);
-  }
-
-  function restartTimer() {
-    const token = ++state.timerToken;
-    if (state.timer) clearTimeout(state.timer);
-    state.timer = null;
-    if (!state.settings.monitor) return;
-    const schedule = () => {
-      if (token !== state.timerToken) return;
-      state.timer = setTimeout(async () => {
-        if (token !== state.timerToken) return;
-        if (!state.checking && state.items.length) {
-          try { await checkAll(); } catch (_) { /* próxima rodada tenta de novo */ }
-        }
-        schedule();
-      }, Math.max(5, state.settings.interval) * 1000);
-    };
-    schedule();
-  }
+  const checkPanel = window.MonitorCheck.create({
+    state, API_BASE, $, toast, notify, beep, queueSample, save, render,
+    renderHealth, loadHistory, loadDailyReport, fetchWithTimeout,
+  });
+  const {
+    useServerPing, refreshHealth, checkAll, checkOne, restartTimer,
+  } = checkPanel;
 
   /* ------------------------ Importação de Excel ------------------------ */
   const spreadsheet = window.MonitorSpreadsheet.create({
@@ -1505,487 +833,41 @@
     downloadTemplate,
   } = spreadsheet;
 
-  /* ----------------------------- Modais -------------------------------- */
-  function showModal(id) { $('#' + id).hidden = false; document.body.style.overflow = 'hidden'; }
-  function hideModal(id) {
-    $('#' + id).hidden = true;
-    if (!$$('.modal-backdrop:not([hidden])').length) document.body.style.overflow = '';
-  }
-
   /* ------------------------ Unidade: adicionar / editar ---------------- */
-  function isValidTarget(value) {
-    const s = String(value || '').trim();
-    if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(s)) return s.split('.').every(p => Number(p) <= 255);
-    if (/^[\d.]+$/.test(s)) return false;
-    return /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?:\.(?!-)[a-z0-9-]{1,63})*$/i.test(s);
-  }
+  const unitEditor = window.MonitorUnitEditor.create({
+    state, PROBE_LABEL, extractIp, defaultPortForProbe, allowEdit,
+    unitById, targetById, refreshCategorySelects,
+    getCategories: () => CATEGORIES,
+    getLabel: key => CAT_LABEL[key],
+    $, $$, esc, toast, showModal, hideModal, apiJson, loadFromServer,
+    flattenUnits, save, uid, render, restartTimer, fallbackCategoryKey, checkAll,
+  });
+  const {
+    openAdd, saveIp, deleteUnit, deleteTarget,
+    renderUnitIpsMain, addUnitIpRowMain,
+  } = unitEditor;
 
-  function unitIpRowHtml(t = {}) {
-    const probe = PROBE_LABEL[t.probe] ? t.probe : '';
-    const opts = Object.entries(PROBE_LABEL).map(([v, label]) =>
-      `<option value="${v}"${v === probe ? ' selected' : ''}>${label}</option>`).join('');
-    return `
-      <div class="unit-ip-row" data-ip-id="${esc(t.id || '')}" data-port="${esc(t.port || '')}">
-        <input class="uip-ip" value="${esc(t.ip || '')}" placeholder="10.10.0.15" aria-label="Endereço IP" autocomplete="off" title="Aceita IP ou IP:porta (ex.: 203.0.113.10:9000)">
-        <select class="uip-probe" aria-label="Protocolo de verificação" title="Protocolo usado para verificar este IP">${opts}</select>
-        <input class="uip-label" value="${esc(t.label || '')}" placeholder="Rótulo (opcional)" aria-label="Rótulo" autocomplete="off">
-        <button type="button" class="mini-btn del" data-remove-ip title="Remover IP" aria-label="Remover IP">✕</button>
-      </div>`;
-  }
-
-  function renderUnitIpsMain(ips) {
-    const list = Array.isArray(ips) ? ips : [];
-    $('#unitIpListMain').innerHTML = list.length
-      ? list.map(unitIpRowHtml).join('')
-      : '<div class="unit-ip-empty">Nenhum IP cadastrado. A unidade pode ficar assim e receber IPs depois.</div>';
-  }
-
-  function addUnitIpRowMain() {
-    const empty = $('#unitIpListMain .unit-ip-empty');
-    if (empty) empty.remove();
-    $('#unitIpListMain').insertAdjacentHTML('beforeend', unitIpRowHtml({}));
-    const rows = $$('#unitIpListMain .unit-ip-row');
-    const last = rows[rows.length - 1];
-    if (last) last.querySelector('.uip-ip').focus();
-  }
-
-  function collectUnitIpsMain() {
-    const rows = $$('#unitIpListMain .unit-ip-row');
-    const out = [];
-    const seen = new Set();
-    for (const row of rows) {
-      const raw = row.querySelector('.uip-ip').value.trim();
-      if (!raw) continue;
-      const parsed = extractIp(raw);
-      const ip = parsed && parsed.ip ? parsed.ip : raw;
-      if (!isValidTarget(ip)) return { error: `IP/host inválido: ${raw}` };
-      if (seen.has(ip)) return { error: `O IP ${ip} foi informado mais de uma vez.` };
-      seen.add(ip);
-      const probe = row.querySelector('.uip-probe')?.value || '';
-      const keptPort = Number(row.dataset.port) || 0;
-      const port = parsed?.port || keptPort || defaultPortForProbe(probe);
-      if (port < 1 || port > 65535) return { error: 'A porta deve estar entre 1 e 65535.' };
-      out.push({
-        id: row.dataset.ipId || undefined,
-        ip,
-        port,
-        label: row.querySelector('.uip-label').value.trim(),
-        probe,
-      });
-    }
-    return { ips: out };
-  }
-
-  function openAdd(id, presetCat) {
-    if (!allowEdit(id ? 'editar unidades' : 'cadastrar unidades')) return;
-    const unit = id ? unitById(id) : null;
-    refreshCategorySelects();
-    const cat = unit
-      ? unit.category
-      : (CAT_LABEL[presetCat] ? presetCat : (CAT_LABEL[state.lastCategory] ? state.lastCategory : (CATEGORIES[0] ? CATEGORIES[0].key : 'ubs')));
-    $('#editId').value = unit ? unit.id : '';
-    $('#addTitle').textContent = unit ? 'Editar unidade' : 'Cadastrar unidade';
-    $('#addSub').textContent = unit
-      ? 'Altere os contatos e gerencie os IPs desta unidade.'
-      : 'Cadastre nome, endereço e telefone. Os IPs são opcionais e podem ser adicionados depois.';
-    $('#fldName').value = unit ? unit.name : '';
-    $('#fldCategory').value = cat;
-    $('#fldPhone').value = unit ? (unit.phone || '') : '';
-    $('#fldAddress').value = unit ? (unit.address || '') : '';
-    $('#fldNote').value = unit ? (unit.note || '') : '';
-    renderUnitIpsMain(unit ? unit.ips : []);
-    $('#btnDeleteFromModal').hidden = !unit;
-    $('#btnDeleteFromModal').textContent = 'Excluir unidade';
-    $('#btnSaveIp').textContent = unit ? 'Salvar alterações' : 'Cadastrar unidade';
-    showModal('modalAdd');
-    setTimeout(() => $('#fldName').focus(), 50);
-  }
-
-  async function saveIp() {
-    if (!allowEdit('salvar unidades')) return;
-    const id = $('#editId').value;
-    const name = $('#fldName').value.trim();
-    if (!name) { toast('Informe o nome da unidade.', 'warn'); $('#fldName').focus(); return; }
-    const category = CAT_LABEL[$('#fldCategory').value] ? $('#fldCategory').value : fallbackCategoryKey();
-    const collected = collectUnitIpsMain();
-    if (collected.error) { toast(collected.error, 'warn'); return; }
-    const ips = collected.ips;
-    const body = {
-      name,
-      category,
-      phone: $('#fldPhone').value.trim(),
-      address: $('#fldAddress').value.trim(),
-      note: $('#fldNote').value.trim(),
-      ips,
-    };
-
-    const btn = $('#btnSaveIp');
-    btn.disabled = true;
-    try {
-      if (state.serverMode) {
-        await apiJson(id ? `/api/ips/${encodeURIComponent(id)}` : '/api/ips', {
-          method: id ? 'PUT' : 'POST',
-          body: JSON.stringify(body),
-        });
-        await loadFromServer();
-      } else {
-        for (const t of ips) {
-          const owner = state.units.find(u => u.id !== id && u.ips.some(x => x.ip === t.ip));
-          if (owner) throw new Error(`O IP ${t.ip} já está cadastrado na unidade "${owner.name}".`);
-        }
-        const unit = id ? unitById(id) : null;
-        if (unit) {
-          const old = new Map(unit.ips.map(t => [t.id, t]));
-          Object.assign(unit, { name, category, phone: body.phone, address: body.address, note: body.note });
-          unit.ips = ips.map(t => {
-            const prev = t.id ? old.get(t.id) : null;
-            return {
-              id: prev ? prev.id : uid(),
-              ip: t.ip, port: t.port, label: t.label, probe: t.probe || '',
-              status: prev ? prev.status : 'unknown',
-              ms: prev ? prev.ms : null,
-              loss: prev ? prev.loss : null,
-              via: prev ? prev.via : null,
-              lastCheck: prev ? prev.lastCheck : null,
-              lastChange: prev ? prev.lastChange : null,
-            };
-          });
-        } else {
-          state.units.push({
-            id: uid(), name, category, phone: body.phone, address: body.address, note: body.note,
-            ips: ips.map(t => ({
-              id: uid(), ip: t.ip, port: t.port, label: t.label, probe: t.probe || '',
-              status: 'unknown', ms: null, loss: null, via: null, lastCheck: null, lastChange: null,
-            })),
-          });
-        }
-        flattenUnits();
-        save();
-      }
-      state.lastCategory = category;
-      render(); restartTimer(); hideModal('modalAdd');
-      toast(id ? 'Unidade atualizada.' : `Unidade cadastrada em ${CAT_LABEL[category]}.`, 'ok');
-      if (ips.length && state.settings.monitor) setTimeout(() => { if (!state.checking) checkAll(); }, 400);
-    } catch (e) {
-      toast(e.message, 'err', 6000);
-    } finally {
-      btn.disabled = false;
-    }
-  }
-
-  /* ------------------------------ Excluir ------------------------------ */
-  async function deleteUnit(id) {
-    if (!allowEdit('excluir unidades')) return;
-    const unit = unitById(id);
-    if (!unit) return;
-    const count = unit.ips.length;
-    if (!confirm(`Excluir "${unit.name}"${count ? ` e seus ${count} IP(s)` : ''}?`)) return;
-    try {
-      if (state.serverMode) {
-        await apiJson(`/api/ips/${encodeURIComponent(id)}`, { method: 'DELETE' });
-        await loadFromServer();
-      } else {
-        state.units = state.units.filter(u => u.id !== id);
-        flattenUnits(); save();
-      }
-      render();
-      toast('Unidade excluída.', 'ok');
-    } catch (e) {
-      toast(e.message, 'err', 6000);
-    }
-  }
-
-  async function deleteTarget(unitId, targetId) {
-    if (!allowEdit('excluir IPs')) return;
-    const unit = unitById(unitId);
-    const target = targetById(targetId);
-    if (!unit || !target) return;
-    if (!confirm(`Excluir o IP ${target.ip} da unidade "${unit.name}"?`)) return;
-    try {
-      if (state.serverMode) {
-        await apiJson(`/api/units/${encodeURIComponent(unitId)}/ips/${encodeURIComponent(targetId)}`, { method: 'DELETE' });
-        await loadFromServer();
-      } else {
-        unit.ips = unit.ips.filter(t => t.id !== targetId);
-        flattenUnits(); save();
-      }
-      render();
-      toast('IP excluído.', 'ok');
-    } catch (e) {
-      toast(e.message, 'err', 6000);
-    }
-  }
+  /* ---------------------- Tooltip flutuante do nome --------------------- */
+  const unitTooltip = window.MonitorTooltip.create({
+    unitById, targetById, openAdd, canEdit, esc, norm, isPublicIp, addrText,
+    getCategories: () => CATEGORIES,
+  });
+  const { showUnitTip, hideUnitTip } = unitTooltip;
 
   /* ----------------------------- Eventos ------------------------------- */
-  function bindEvents() {
-    // Board (delegação)
-    $('#board').addEventListener('click', async (e) => {
-      // Clique no endereço copia IP:porta
-      const addrEl = e.target.closest('.ip-addr');
-      if (addrEl && !e.target.closest('button')) {
-        const text = addrEl.dataset.copy || addrEl.textContent.trim();
-        const ok = await copyToClipboard(text);
-        toast(ok ? `Endereço copiado: ${text}` : `Não foi possível copiar ${text}.`, ok ? 'ok' : 'warn', 2200);
-        return;
-      }
-
-      const btn = e.target.closest('button[data-action]');
-      if (!btn) return;
-      const { action, cat, id } = btn.dataset;
-      if (action === 'import') openImport(cat);
-      else if (action === 'export') openExport(cat);
-      else if (action === 'test') checkOne(id);
-      else if (action === 'unit-report') openOutages(id, btn.dataset.name || '');
-      else if (action === 'category-report') openOutages(null, '', cat, btn.dataset.label || '');
-      else if (action === 'edit') openAdd(id);
-      else if (action === 'delete-ip') deleteTarget(btn.dataset.unit, id);
-      else if (action === 'delete-unit') deleteUnit(id);
-      else if (action === 'add') openAdd(null, cat);
-    });
-
-    // Fechar modais
-    $$('[data-close]').forEach(b => b.addEventListener('click', () => hideModal(b.dataset.close)));
-    $$('.modal-backdrop').forEach(bd => bd.addEventListener('click', (e) => { if (e.target === bd) hideModal(bd.id); }));
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') $$('.modal-backdrop:not([hidden])').forEach(m => hideModal(m.id));
-    });
-
-    // Importação
-    $('#btnGlobalImport').addEventListener('click', () => openImport());
-    $('#btnGlobalExport').addEventListener('click', exportAll);
-    $('#btnDoExport').addEventListener('click', doExport);
-    $('#btnOutages').addEventListener('click', () => openOutages());
-    $('#btnOutageAll').addEventListener('click', () => openOutages());
-    $('#selOutagePeriod').addEventListener('change', e => {
-      const v = e.target.value;
-      if (v === 'custom') {
-        $('#outageDates').hidden = false;
-        if (!$('#inpOutageFrom').value) $('#inpOutageFrom').value = toIsoDate(new Date(Date.now() - 29 * 86400000));
-        if (!$('#inpOutageTo').value) $('#inpOutageTo').value = toIsoDate(new Date());
-        return; // espera o "Aplicar"
-      }
-      $('#outageDates').hidden = true;
-      loadOutages(Number(v));
-    });
-    $('#btnOutageApply').addEventListener('click', () => {
-      const from = $('#inpOutageFrom').value;
-      const to = $('#inpOutageTo').value;
-      if (!from && !to) { toast('Escolha a data inicial e/ou final.', 'warn'); return; }
-      if (from && to && from > to) { toast('A data inicial precisa ser anterior à final.', 'warn'); return; }
-      loadOutages(0, from, to);
-    });
-    $('#btnDownloadOutages').addEventListener('click', downloadOutagesTxt);
-    const dz = $('#dropzone'), fi = $('#fileInput');
-    dz.addEventListener('click', () => fi.click());
-    fi.addEventListener('change', () => handleFile(fi.files[0]));
-    ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
-    ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
-    dz.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
-    ['mapIp','mapName','mapCategory','mapPort','mapNote'].forEach(id => $('#' + id).addEventListener('change', renderPreview));
-    $('#importTarget').addEventListener('change', renderPreview);
-    $('#chkAuto').addEventListener('change', (e) => {
-      $('#manualMap').hidden = e.target.checked;
-      $('#autoHint').hidden = !e.target.checked;
-      renderPreview();
-    });
-    $('#applyAllCat').addEventListener('change', (e) => {
-      const val = e.target.value;
-      if (!val) return;
-      document.querySelectorAll('.pv-row:not([hidden]) .row-cat').forEach(sel => { sel.value = val; });
-      e.target.value = '';
-    });
-    // Remover uma linha da prévia (antes de importar)
-    $('#previewTable').addEventListener('click', (e) => {
-      const del = e.target.closest('.pv-del');
-      if (!del) return;
-      const row = del.closest('.pv-row');
-      if (!row || row.hidden) return;
-      row.hidden = true;
-      refreshPreviewCount();
-      const name = row.querySelector('.row-name')?.value || row.querySelector('.row-ip')?.value || 'linha';
-      toast(`"${name}" removido da importação.`, 'ok', 6000, {
-        label: 'Desfazer',
-        onClick: () => { row.hidden = false; refreshPreviewCount(); },
-      });
-    });
-    $('#btnRestoreRows').addEventListener('click', () => {
-      $$('#previewTable .pv-row').forEach(r => { r.hidden = false; });
-      $('#btnRestoreRows').hidden = true;
-      refreshPreviewCount();
-    });
-    $('#btnConfirmImport').addEventListener('click', confirmImport);
-    $('#btnTemplate').addEventListener('click', downloadTemplate);
-    $('#btnChangeFile').addEventListener('click', () => $('#fileInput').click());
-
-    // Adicionar / editar / excluir unidade
-    $('#btnAdd').addEventListener('click', () => openAdd());
-    $('#btnSaveIp').addEventListener('click', saveIp);
-    $('#btnAddIpMain').addEventListener('click', addUnitIpRowMain);
-    $('#unitIpListMain').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-remove-ip]');
-      if (!btn) return;
-      const row = btn.closest('.unit-ip-row');
-      if (row) row.remove();
-      if (!$('#unitIpListMain .unit-ip-row')) renderUnitIpsMain([]);
-    });
-    $('#btnDeleteFromModal').addEventListener('click', () => {
-      const id = $('#editId').value;
-      if (!id) return;
-      hideModal('modalAdd');
-      deleteUnit(id);
-    });
-
-    // Verificação
-    $('#btnCheckAll').addEventListener('click', checkAll);
-
-    // Controles
-    $('#chkMonitor').addEventListener('change', e => {
-      state.settings.monitor = e.target.checked;
-      $('#monitorState').textContent = e.target.checked ? 'ATIVO' : 'PAUSADO';
-      restartTimer(); save();
-      toast(e.target.checked ? 'Monitoramento ativado.' : 'Monitoramento pausado.', e.target.checked ? 'ok' : 'warn');
-    });
-    $('#selInterval').addEventListener('change', e => { state.settings.interval = Number(e.target.value); restartTimer(); save(); });
-    $('#selMode').addEventListener('change', e => { state.settings.mode = e.target.value; save(); toast('Método de verificação alterado.', 'ok'); });
-    const clearSearch = (focus = true) => {
-      const input = $('#txtSearch');
-      if (input) { input.value = ''; if (focus) input.focus(); }
-      state.search = '';
-      render();
-    };
-    $('#txtSearch').addEventListener('input', e => { state.search = e.target.value; render(); });
-    $('#txtSearch').addEventListener('keydown', e => {
-      if (e.key === 'Escape' && e.target.value) { e.preventDefault(); clearSearch(); }
-    });
-    const clearSearchBtn1 = $('#btnClearSearch');
-    if (clearSearchBtn1) clearSearchBtn1.addEventListener('click', () => clearSearch());
-    const clearSearchBtn2 = $('#btnClearSearch2');
-    if (clearSearchBtn2) clearSearchBtn2.addEventListener('click', () => clearSearch());
-
-    // Filtro “só públicos” e base de Caieiras
-    const publicFilter = $('#btnPublicFilter');
-    if (publicFilter) publicFilter.addEventListener('click', () => {
-      state.publicOnly = !state.publicOnly;
-      render();
-      toast(state.publicOnly ? 'Mostrando somente IPs públicos.' : 'Mostrando todos os IPs.', 'ok', 2400);
-    });
-    const btnBase = $('#btnBase');
-    if (btnBase) btnBase.addEventListener('click', openBaseModal);
-    const btnBannerBase = $('#btnBannerBase');
-    if (btnBannerBase) btnBannerBase.addEventListener('click', openBaseModal);
-    const btnDismissBase = $('#btnDismissBase');
-    if (btnDismissBase) btnDismissBase.addEventListener('click', () => {
-      try { localStorage.setItem('monitor-base-banner', '1'); } catch (_) {}
-      refreshBaseBanner();
-    });
-    const btnApplyBase = $('#btnApplyBase');
-    if (btnApplyBase) btnApplyBase.addEventListener('click', () => {
-      const mode = document.querySelector('input[name="baseMode"]:checked')?.value || 'merge';
-      applyCaieirasBase(mode);
-    });
-    const btnSettingsBase = $('#btnSettingsBase');
-    if (btnSettingsBase) btnSettingsBase.addEventListener('click', () => {
-      hideModal('modalSettings');
-      openBaseModal();
-    });
-
-    // Tooltip do nome da unidade (mouse e teclado, sem sair do quadro)
-    const boardEl = $('#board');
-    boardEl.addEventListener('mouseover', (e) => {
-      const nameEl = e.target.closest('.unit-name');
-      if (nameEl) showUnitTip(nameEl);
-    });
-    boardEl.addEventListener('mouseout', (e) => {
-      const nameEl = e.target.closest('.unit-name');
-      if (nameEl && !nameEl.contains(e.relatedTarget)) hideUnitTip(130);
-    });
-    boardEl.addEventListener('focusin', (e) => {
-      const nameEl = e.target.closest('.unit-name');
-      if (nameEl) showUnitTip(nameEl);
-    });
-    boardEl.addEventListener('focusout', (e) => {
-      const nameEl = e.target.closest('.unit-name');
-      if (nameEl && !nameEl.contains(e.relatedTarget)) hideUnitTip(130);
-    });
-    window.addEventListener('resize', () => hideUnitTip());
-    window.addEventListener('scroll', () => hideUnitTip(), true);
-    document.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.unit-name') || e.target.closest('.unit-tip')) return;
-      hideUnitTip();
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideUnitTip(); });
-
-    // Configurações
-    $('#btnSettings').addEventListener('click', () => {
-      $('#cfgTimeout').value = state.settings.timeout;
-      $('#cfgPort').value = state.settings.port;
-      $('#cfgNotify').checked = state.settings.notify;
-      $('#cfgSound').checked = state.settings.sound;
-      showModal('modalSettings');
-    });
-    $('#btnSaveSettings').addEventListener('click', async () => {
-      if (!allowEdit('alterar as configurações')) return;
-      state.settings.timeout = Math.max(200, Number($('#cfgTimeout').value) || 1200);
-      state.settings.port = Math.max(1, Number($('#cfgPort').value) || 80);
-      state.settings.notify = $('#cfgNotify').checked;
-      state.settings.sound = $('#cfgSound').checked;
-      if (state.settings.notify && 'Notification' in window && Notification.permission === 'default') {
-        await Notification.requestPermission();
-      }
-      save(); hideModal('modalSettings'); toast('Configurações salvas.', 'ok');
-    });
-    $('#btnClearAll').addEventListener('click', () => {
-      if (!allowEdit('limpar os dados')) return;
-      if (state.serverMode) {
-        toast('No modo banco, use o painel administrativo para apagar os IPs.', 'warn', 6000);
-        return;
-      }
-      if (!confirm('Tem certeza? Todas as unidades e o histórico local serão removidos.')) return;
-      state.units = []; state.items = []; state.lastScan = null; save(); render();
-      hideModal('modalSettings'); toast('Dados locais removidos.', 'warn');
-    });
-
-    // Tema / densidade / ajuda / agente
-    $('#btnTheme').addEventListener('click', () => {
-      setTheme(state.settings.theme === 'dark' ? 'light' : 'dark');
-      save();
-    });
-    $('#btnDensity').addEventListener('click', () => {
-      const compact = state.settings.density !== 'compact';
-      setDensity(compact ? 'compact' : 'comfort');
-      save();
-      toast(compact ? 'Modo compacto — mais IPs visíveis por coluna.' : 'Modo confortável — observações e horários visíveis.', 'ok', 2200);
-    });
-    $('#btnHelp').addEventListener('click', () => showModal('modalHelp'));
-    $('#btnAgentHelp').addEventListener('click', () => showModal('modalHelp'));
-    const downBadge = $('#downBadge');
-    if (downBadge) downBadge.addEventListener('click', openDigest);
-    // Servidor (liga/desliga)
-    $('#btnServer').addEventListener('click', openServerModal);
-    $('#btnSrvStart').addEventListener('click', startServerFromPanel);
-    $('#btnSrvStop').addEventListener('click', stopServerFromPanel);
-    $('#btnSrvRestart').addEventListener('click', restartServerFromPanel);
-
-    // Arrastar planilha para qualquer lugar
-    document.addEventListener('dragover', e => { e.preventDefault(); });
-    document.addEventListener('drop', e => {
-      e.preventDefault();
-      if (!canEdit()) return;
-      const f = e.dataTransfer?.files?.[0];
-      if (f && /\.(xlsx|xls|csv|ods|txt)$/i.test(f.name)) { openImport(); setTimeout(() => handleFile(f), 30); }
-    });
-
-    // Atalhos
-    document.addEventListener('keydown', e => {
-      const key = (e.key || '').toLowerCase();
-      if (e.key === 'F5') { e.preventDefault(); checkAll(); return; }
-      if ((e.ctrlKey || e.metaKey) && key === 'k') { e.preventDefault(); $('#txtSearch').focus(); return; }
-      if (key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const tag = (document.activeElement && document.activeElement.tagName) || '';
-        if (!/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) { e.preventDefault(); $('#txtSearch').focus(); return; }
-      }
-    });
-  }
+  const events = window.MonitorEvents.create({
+    state, $, $$, toast, copyToClipboard, hideModal, showModal,
+    allowEdit, canEdit, openImport, openExport, exportAll, doExport,
+    handleFile, renderPreview, refreshPreviewCount, confirmImport, downloadTemplate,
+    checkOne, checkAll, restartTimer, render, save,
+    openOutages, loadOutages, toIsoDate, downloadOutagesTxt,
+    openAdd, saveIp, addUnitIpRowMain, renderUnitIpsMain, deleteTarget, deleteUnit,
+    openBaseModal, refreshBaseBanner, applyCaieirasBase,
+    showUnitTip, hideUnitTip, openDigest, openServerModal,
+    startServerFromPanel, stopServerFromPanel, restartServerFromPanel,
+    setTheme, setDensity,
+  });
+  const { bindEvents } = events;
 
   function setTheme(theme) {
     state.settings.theme = theme;
@@ -2016,16 +898,17 @@
   /* ------------------------------- Init -------------------------------- */
   function setupSupervisorUi() {
     const link = $('#srvLogLink');
+    const url = serverControl.getUrl();
     if (link) {
-      if (SUPERVISOR_URL) {
-        link.href = SUPERVISOR_URL + '/';
-        link.textContent = SUPERVISOR_URL.replace(/^http:\/\//, '');
+      if (url) {
+        link.href = url + '/';
+        link.textContent = url.replace(/^http:\/\//, '');
       } else {
         link.hidden = true;
       }
     }
-    // Em outra máquina não existe supervisor local para controlar.
-    if (!SUPERVISOR_URL) {
+    // Em outra maquina nao existe supervisor local para controlar.
+    if (!url) {
       const ind = $('#srvIndicator');
       if (ind) ind.hidden = true;
     }

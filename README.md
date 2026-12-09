@@ -40,11 +40,18 @@ Projeto Padrão/
 ├── relatorio.html           # Relatório imprimível (PDF)
 ├── app/
 │   ├── styles.css           # Visual (claro/escuro, responsivo)
-│   ├── app.js               # Núcleo do painel: estado, renderização, modais e eventos
+│   ├── app.js               # Núcleo do painel: constantes, estado, API, render e eventos
 │   ├── base-panel.js        # Base de Caieiras: aplicar, completar contatos e listar
+│   ├── check.js             # Ping em lotes, progresso e varredura automática
+│   ├── events.js            # Cliques, teclado, busca, modais e atalhos
+│   ├── health.js            # Cartões de saúde, latência e estatísticas do topo
 │   ├── outages.js           # Resumo diário e relatório de quedas (TXT)
+│   ├── server-control.js    # Supervisor local: ligar, desligar e reiniciar
 │   ├── spreadsheet.js       # Importação e exportação de planilhas (Excel/CSV)
-│   ├── util.js              # Utilitários compartilhados (escape de HTML)
+│   ├── tooltip.js           # Tooltip com contatos e IPs ao passar o mouse
+│   ├── ui.js                # Avisos, som, notificações e modais
+│   ├── unit-editor.js       # Modal de unidade, edição de IPs e exclusões
+│   ├── util.js              # Escape, fetch com prazo e classificação de IP público
 │   ├── auth.js              # Login do painel (UI) e regras de acesso; valida no servidor
 │   ├── auth.css             # Tela de login, menu do usuário e modo leitura
 │   ├── users.js             # Gerenciador de usuários (somente Admin)
@@ -286,7 +293,7 @@ Os mesmos comandos estão em `npm test`, `npm run test:unit` e `npm run check`.
 
 A suíte não usa dependências e cobre status/páginas, arquivos internos e path traversal, escrita sem sessão, CORS/CSRF, login/cookie, **login e usuários do painel no servidor**, **token do add-in**, **parsers LDIF/LDAP e `net user`**, **relatório de quedas por unidade**, limite de corpo, CRUD de unidades/IPs, importação, histórico/incidentes, resumo horário de 30 dias, rotas do admin e a interpretação do ping (Windows/Linux, 0%/50%/100% de perda).
 
-Além da integração, os testes `unit-*` exercitam diretamente os modelos e funções puras: validação de IPs, datas/durações, hashes de senha, limites por IP, cookies/CORS, probe TCP, coletor, ciclo de incidentes, relatórios, importação e migrações — tudo com banco SQLite em memória e sem abrir porta de rede. Os módulos do painel (`outages.js`, `spreadsheet.js` e `base-panel.js`) também são testados no Node com dependências simuladas, sem navegador.
+Além da integração, os testes `unit-*` exercitam diretamente os modelos e funções puras: validação de IPs, datas/durações, hashes de senha, limites por IP, cookies/CORS, probe TCP, coletor, ciclo de incidentes, relatórios, importação e migrações — tudo com banco SQLite em memória e sem abrir porta de rede. Os módulos do painel (`outages.js`, `spreadsheet.js`, `base-panel.js`, `check.js`, `unit-editor.js` e `util.js`) também são testados no Node com dependências simuladas, sem navegador. A interface (`ui.js`) e o controle do servidor (`server-control.js`) são exercitados nos testes de integração e no navegador. A ordem dos scripts no `index.html` é verificada por teste de integração, porque as factories são montadas antes do `app.js`.
 
 ### Docker (servidor Linux/rede)
 

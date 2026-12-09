@@ -299,7 +299,7 @@
       ${rows.map((r, idx) => `
         <div class="pv-row" data-row="${idx}">
           <select class="row-cat" aria-label="Unidade">
-            ${getCategories().map(c => `<option value="${c.key}" ${c.key === r.category ? 'selected' : ''}>${c.label}</option>`).join('')}
+            ${getCategories().map(c => `<option value="${esc(c.key)}" ${c.key === r.category ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
           </select>
           <input class="row-name" value="${esc(r.name)}" placeholder="Nome da unidade" aria-label="Nome">
           <input class="row-ip" value="${esc(r.ip)}" placeholder="10.0.0.1" aria-label="IP">

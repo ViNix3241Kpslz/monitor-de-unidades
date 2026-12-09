@@ -1,15 +1,18 @@
 'use strict';
-/* Testes das funções puras extraídas do painel para app/outages.js e
-   app/spreadsheet.js. Elas recebem as dependências por injeção, então
-   rodam no Node sem DOM, sem servidor e sem navegador. */
+/* Testes das funções puras extraídas do painel para app/*.js. Elas
+   recebem as dependências por injeção, então rodam no Node sem DOM,
+   sem servidor e sem navegador. */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 global.window = global.window || {};
+require('../app/util.js');
 require('../app/outages.js');
 require('../app/spreadsheet.js');
 require('../app/base-panel.js');
+require('../app/check.js');
+require('../app/unit-editor.js');
 
 const outages = window.MonitorOutages.create({
   state: {},
@@ -165,6 +168,92 @@ test('spreadsheet: converte unidades e IPs em linhas de planilha', () => {
   assert.equal(units[0].IPs, '10.0.0.1 · 10.0.0.2:443');
 
   assert.match(spreadsheet.dateStamp(), /^\d{8}_\d{4}$/);
+});
+
+test('util: fetchWithTimeout aborta quando o prazo termina', async () => {
+  const original = global.fetch;
+  global.fetch = (url, options) => new Promise((resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(new Error('abortado')));
+  });
+  try {
+    await assert.rejects(
+      window.MonitorUtil.fetchWithTimeout('http://exemplo.invalido', {}, 20),
+      /abortado/,
+    );
+  } finally {
+    global.fetch = original;
+  }
+});
+
+test('util: classifica IP público sem contar faixas reservadas e de documentação', () => {
+  const pub = window.MonitorUtil.isPublicIp;
+  assert.equal(pub('8.8.8.8'), true);
+  assert.equal(pub('203.0.113.10'), false);
+  assert.equal(pub('198.51.100.7'), false);
+  assert.equal(pub('192.0.2.1'), false);
+  assert.equal(pub('10.0.0.1'), false);
+  assert.equal(pub('172.20.1.1'), false);
+  assert.equal(pub('192.168.0.1'), false);
+  assert.equal(pub('100.64.0.1'), false);
+  assert.equal(pub('169.254.1.1'), false);
+  assert.equal(pub('127.0.0.1'), false);
+  assert.equal(pub('224.0.0.1'), false);
+  assert.equal(pub('999.1.1.1'), false);
+  assert.equal(pub('servidor.local'), false);
+});
+
+test('check: aplica resultado, dispara aviso só na mudança e enfileira amostra', () => {
+  const calls = { toast: [], notify: [], beep: [], samples: [] };
+  const state = { flash: {} };
+  const panel = window.MonitorCheck.create({
+    state,
+    API_BASE: '',
+    $: () => null,
+    toast: (...args) => calls.toast.push(args),
+    notify: (...args) => calls.notify.push(args),
+    beep: kind => calls.beep.push(kind),
+    queueSample: item => calls.samples.push(item.id),
+    save() {}, render() {}, renderHealth() {},
+    loadHistory() {}, loadDailyReport() {},
+    fetchWithTimeout: global.fetch,
+  });
+  const item = { id: 'ip1', name: 'UBS Centro', ip: '10.0.0.1', status: 'unknown' };
+
+  panel.applyResult(item, { online: true, ms: 12, loss: 0, via: 'tcp' });
+  assert.equal(item.status, 'online');
+  assert.equal(item.ms, 12);
+  assert.equal(item.via, 'tcp');
+  assert.ok(item.lastCheck);
+  assert.equal(item.lastChange, undefined, 'primeira leitura não conta como mudança');
+  assert.equal(calls.toast.length, 0);
+  assert.deepEqual(calls.samples, ['ip1']);
+
+  panel.applyResult(item, { online: true, ms: 15, loss: 0, via: 'tcp' });
+  assert.equal(calls.toast.length, 0, 'mesmo status não repete o aviso');
+  assert.equal(item.lastChange, undefined);
+
+  panel.applyResult(item, { online: false, ms: null, loss: 1, via: 'tcp' });
+  assert.equal(item.status, 'offline');
+  assert.equal(item.ms, null);
+  assert.ok(item.lastChange);
+  assert.ok(state.flash.ip1);
+  assert.equal(calls.toast.length, 1);
+  assert.match(calls.toast[0][0], /ficou OFFLINE/);
+  assert.deepEqual(calls.beep, ['fail']);
+  assert.equal(calls.samples.length, 3);
+});
+
+test('editor: valida IPv4, nome de host e rejeita formatos ambíguos', () => {
+  const editor = window.MonitorUnitEditor.create({});
+  assert.equal(editor.isValidTarget('10.0.0.1'), true);
+  assert.equal(editor.isValidTarget('255.255.255.255'), true);
+  assert.equal(editor.isValidTarget('999.1.1.1'), false);
+  assert.equal(editor.isValidTarget('10.0.0'), false);
+  assert.equal(editor.isValidTarget('servidor.exemplo.local'), true);
+  assert.equal(editor.isValidTarget('-servidor.local'), false);
+  assert.equal(editor.isValidTarget('servidor_com_underline'), false);
+  assert.equal(editor.isValidTarget(''), false);
+  assert.equal(editor.isValidTarget('  10.0.0.1  '), true, 'remove espaços nas pontas');
 });
 
 test('base: remove duplicadas, ignora vazias e cai na aba padrão', () => {

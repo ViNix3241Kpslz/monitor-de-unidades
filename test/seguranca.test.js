@@ -100,6 +100,30 @@ test('cookie recebe Secure atrás de HTTPS', async () => {
   assert.match(r.headers.get('set-cookie') || '', /;\s*Secure/i);
 });
 
+test('Sec-Fetch-Site de outra origem bloqueia escrita mesmo com sessão', async () => {
+  const r = await api.req('/api/ips', {
+    method: 'POST',
+    headers: { 'Sec-Fetch-Site': 'cross-site' },
+    body: { name: 'CSRF moderno', category: 'ubs', ips: [] },
+  });
+  assert.equal(r.status, 403);
+});
+
+test('Sec-Fetch-Site same-origin permite escrita autenticada', async () => {
+  const r = await api.req('/api/ips', {
+    method: 'POST',
+    headers: { 'Sec-Fetch-Site': 'same-origin' },
+    body: { name: 'Origem confiável', category: 'ubs', ips: [] },
+  });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+});
+
+test('respostas incluem nosniff e Permissions-Policy', async () => {
+  const r = await api.req('/');
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(String(r.headers.get('permissions-policy')), /camera=\(\)/);
+});
+
 test('proxy confiável usa X-Forwarded-For e não libera escrita remota', async () => {
   const proxied = await startServer({ MONITOR_TRUST_PROXY: '1', MONITOR_TRUST_LOCAL: '1' });
   try {
