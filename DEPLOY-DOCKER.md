@@ -70,7 +70,9 @@ Antes de subir, **pare o servidor local** que estiver na porta 8787 (feche a jan
 > ```
 > Ele abre o Docker Desktop, espera o motor subir, para o servidor local, importa o banco atual (se o volume estiver vazio), sobe o container, espera o healthcheck e abre o painel.
 >
-> Depois, no dia a dia, você pode usar **`docker\iniciar.bat`**. Para logs: `docker\logs.bat`; para parar sem apagar o banco: `docker\parar.bat`.
+> **Uso diário (Windows):** dê duplo clique em **`docker\Iniciar Monitor de Unidades.bat`** (ou no atalho **Monitor de Unidades** da Área de Trabalho). Ele faz tudo sozinho: abre o Docker Desktop se estiver fechado, espera o motor, importa o banco na primeira execução, sobe o container, aguarda o healthcheck e abre o painel no navegador. Para parar sem perder dados, use **`docker\Parar Monitor de Unidades.bat`** (atalho **Parar Monitor de Unidades**). Para reconstruir a imagem após atualizar o código, use **`docker\Atualizar Monitor de Unidades.bat`**. O log fica em `%LOCALAPPDATA%\MonitorUnidades\iniciar.log`.
+>
+> Os atalhos antigos continuam válidos: **`docker\iniciar.bat`** (subir direto pelo Compose), `docker\logs.bat` (logs) e `docker\parar.bat` (parar sem apagar o banco).
 
 Painel: `http://127.0.0.1:8787/` · Admin: `http://127.0.0.1:8787/admin.html`.
 

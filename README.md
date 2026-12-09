@@ -254,6 +254,8 @@ docker compose up -d --build
 
 O guia completo (instalação, primeira subida, migração do banco atual, volume, backup, HTTPS, firewall, variáveis e problemas comuns) está em [`DEPLOY-DOCKER.md`](DEPLOY-DOCKER.md). O `docker-compose.yml` já sobe com `MONITOR_TRUST_LOCAL=0`, volume `/data`, healthcheck em `/api/health` e `NET_RAW` para ICMP.
 
+No Windows, o jeito mais simples é o atalho **Monitor de Unidades** na Área de Trabalho (ou `docker\Iniciar Monitor de Unidades.bat`): ele abre o Docker Desktop se necessário, sobe o container, espera o healthcheck e abre o painel. Para parar sem perder dados, use o atalho **Parar Monitor de Unidades** (`docker\Parar Monitor de Unidades.bat`).
+
 No Docker o supervisor local é desativado (`MONITOR_SUPERVISOR=0`): o botão de ligar/desligar do painel não aparece. Use `docker compose restart monitor` para reiniciar e `docker compose stop monitor` para parar.
 
 ### CI (GitHub Actions)
