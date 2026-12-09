@@ -148,6 +148,34 @@ test('calcula tempo online e detalha cada queda', async () => {
   assert.ok(r.data.totals.checks > 0);
 });
 
+test('filtro por unidade mostra só aquela unidade', async () => {
+  const r = await api.req(`/api/report/outages?days=0&unit=${encodeURIComponent(unitId)}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.unitId, unitId);
+  assert.equal(r.data.unitName, 'Unidade Quedas');
+  assert.equal(r.data.items.length, 1);
+  assert.equal(r.data.items[0].unitId, unitId);
+  assert.equal(r.data.items[0].count, 3);
+  assert.equal(r.data.totals.units, 1);
+  assert.equal(r.data.totals.incidents, 3);
+});
+
+test('filtro por unidade combina com intervalo personalizado', async () => {
+  const r = await api.req(`/api/report/outages?from=2000-01-01&to=2000-01-31&unit=${encodeURIComponent(unitId)}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.custom, true);
+  assert.equal(r.data.items.length, 1);
+  assert.equal(r.data.totals.incidents, 0);
+});
+
+test('unidade inexistente devolve relatório vazio', async () => {
+  const r = await api.req('/api/report/outages?days=0&unit=nao_existe');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.items.length, 0);
+  assert.equal(r.data.totals.incidents, 0);
+  assert.equal(r.data.unitName, null);
+});
+
 test('relatório ordena as unidades com mais quedas primeiro', async () => {
   const r = await api.req('/api/report/outages?days=0');
   const counts = r.data.items.map(u => u.count);

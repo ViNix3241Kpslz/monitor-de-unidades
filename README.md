@@ -192,7 +192,7 @@ Também funciona com o **nome e o IP juntos**, sem cabeçalho de coluna:
 Use **Exportar tudo** no topo ou o **ExportList** de cada coluna. A planilha traz a aba **Unidades** (nome, quantidade de IPs, contatos) e as abas de IPs com status, latência e última verificação. O painel administrativo também exporta em **Unidades e IPs → ⬇ Exportar .xlsx**.
 
 ### 7.1 Relatório de quedas em TXT
-O botão **Relatório TXT** no topo abre o resumo de quedas e a disponibilidade por unidade, e permite baixar um `.txt`:
+O botão **Relatório TXT** no topo abre o resumo de quedas e a disponibilidade por unidade, e permite baixar um `.txt`. Cada card de unidade também tem o botão **📄**, que abre o mesmo relatório já **filtrado para aquela unidade** — e o botão **Ver todas as unidades** volta ao relatório geral.
 
 - **Período:** todo o histórico, últimas 24 horas, 7/30 dias, **3, 6 ou 12 meses** ou um **intervalo personalizado** com data **de** e **até** (o "até" inclui o dia inteiro). O histórico horário é mantido por até **13 meses** (`MONITOR_HOURLY_RETENTION_DAYS`, padrão 400 dias).
 - **O que conta como queda:** cada incidente registrado (duas falhas seguidas). Uma unidade com vários IPs soma as quedas dos IPs.

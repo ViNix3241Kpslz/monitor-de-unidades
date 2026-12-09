@@ -1152,7 +1152,7 @@ function dailyReport() {
    apenas pelo tempo em que esteve fora dentro do período. A
    disponibilidade usa o resumo horário (checks_hourly), mantido por mais
    tempo que as amostras cruas. */
-function outageReport(days = 0, fromMs = null, toMs = null) {
+function outageReport(days = 0, fromMs = null, toMs = null, unitId = null) {
   const now = Date.now();
   const hasFrom = Number.isFinite(fromMs);
   const hasTo = Number.isFinite(toMs);
@@ -1161,6 +1161,8 @@ function outageReport(days = 0, fromMs = null, toMs = null) {
   let until = hasTo ? toMs : now;
   if (until < since) { const swap = since; since = until; until = swap; }
   const windowMs = Math.max(0, until - since);
+  const filter = unitId ? ' AND t.unit_id = ?' : '';
+  const filterArgs = unitId ? [unitId] : [];
 
   // Incidentes com qualquer sobreposição com a janela.
   const rows = db.prepare(`
@@ -1169,9 +1171,9 @@ function outageReport(days = 0, fromMs = null, toMs = null) {
     FROM incidents i
     JOIN unit_ips t ON t.id = i.ip_id
     JOIN units u ON u.id = t.unit_id
-    WHERE i.started_ms <= ? AND (i.ended_ms IS NULL OR i.ended_ms >= ?)
+    WHERE i.started_ms <= ? AND (i.ended_ms IS NULL OR i.ended_ms >= ?)${filter}
     ORDER BY i.started_ms ASC
-  `).all(until, since);
+  `).all(until, since, ...filterArgs);
 
   // Disponibilidade: amostras horárias dentro da janela.
   const hourly = db.prepare(`
@@ -1179,13 +1181,13 @@ function outageReport(days = 0, fromMs = null, toMs = null) {
            COUNT(*) AS hours, SUM(h.total) AS total, SUM(h.online) AS online
     FROM checks_hourly h
     JOIN unit_ips t ON t.id = h.ip_id
-    WHERE h.hour_ms >= ? AND h.hour_ms <= ?
+    WHERE h.hour_ms >= ? AND h.hour_ms <= ?${filter}
     GROUP BY h.ip_id, t.unit_id
-  `).all(since, until);
+  `).all(since, until, ...filterArgs);
 
-  const units = db.prepare(`
-    SELECT id, name, category FROM units ORDER BY name COLLATE NOCASE
-  `).all();
+  const units = unitId
+    ? db.prepare('SELECT id, name, category FROM units WHERE id = ?').all(unitId)
+    : db.prepare('SELECT id, name, category FROM units ORDER BY name COLLATE NOCASE').all();
   const ipRows = new Map(db.prepare('SELECT id, unit_id, ip, port, label FROM unit_ips').all()
     .map(r => [r.id, r]));
 
@@ -1315,6 +1317,8 @@ function outageReport(days = 0, fromMs = null, toMs = null) {
     generatedMs: now,
     days,
     custom,
+    unitId: unitId || null,
+    unitName: units.length === 1 && unitId ? units[0].name : null,
     since: since > 0 ? since : null,
     until,
     windowMs: since > 0 ? windowMs : null,
@@ -2512,8 +2516,10 @@ async function handleApi(req, res, url) {
     const days = Math.min(3650, Math.max(0, Number(url.searchParams.get('days')) || 0));
     const fromMs = parseReportDay(url.searchParams.get('from'), false);
     const toMs = parseReportDay(url.searchParams.get('to'), true);
+    const unitRaw = String(url.searchParams.get('unit') || '').trim();
+    const unitId = unitRaw && unitRaw.length <= 64 ? unitRaw : null;
     const hasRange = Number.isFinite(fromMs) || Number.isFinite(toMs);
-    return json(res, 200, outageReport(hasRange ? 0 : days, fromMs, toMs));
+    return json(res, 200, outageReport(hasRange ? 0 : days, fromMs, toMs, unitId));
   }
   if (p === '/api/incidents' && method === 'GET') {
     const hours = Math.min(8760, Math.max(1, Number(url.searchParams.get('hours')) || 168));

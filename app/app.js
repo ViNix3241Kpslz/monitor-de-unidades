@@ -90,6 +90,8 @@
     outageDays: 0,
     outageFrom: '',
     outageTo: '',
+    outageUnit: null,
+    outageUnitName: '',
     outageReq: 0,
     supervisorOk: false,
     serverPoll: null,
@@ -974,7 +976,9 @@
 
     $('#outagesList').innerHTML = data.items.length
       ? rowsHtml
-      : '<div class="digest-empty">Nenhuma unidade cadastrada.</div>';
+      : (state.outageUnit
+        ? '<div class="digest-empty">Unidade não encontrada ou removida.</div>'
+        : '<div class="digest-empty">Nenhuma unidade cadastrada.</div>');
 
     const parts = [
       `${t.incidents} queda(s)`,
@@ -1006,6 +1010,7 @@
     } else {
       params.set('days', String(state.outageDays));
     }
+    if (state.outageUnit) params.set('unit', state.outageUnit);
 
     try {
       const res = await fetchWithTimeout(`${API_BASE}/api/report/outages?${params.toString()}`, { cache: 'no-store' }, 8000);
@@ -1025,8 +1030,21 @@
     }
   }
 
-  function openOutages() {
+  function updateOutageHeader() {
+    const unit = state.outageUnit;
+    $('#outageUnitBar').hidden = !unit;
+    $('#outageUnitName').textContent = state.outageUnitName || '—';
+    $('#outagesTitle').textContent = unit ? 'Relatório de quedas da unidade' : 'Relatório de quedas';
+    $('#outagesSub').textContent = unit
+      ? `Quedas, tempo fora do ar e tempo online de ${state.outageUnitName || 'uma unidade'}, no período escolhido.`
+      : 'Quedas, tempo fora do ar e tempo online por unidade, no período escolhido.';
+  }
+
+  function openOutages(unitId, unitName) {
+    state.outageUnit = unitId || null;
+    state.outageUnitName = unitId ? (unitName || '') : '';
     showModal('modalOutages');
+    updateOutageHeader();
     const custom = !!(state.outageFrom || state.outageTo);
     $('#selOutagePeriod').value = custom ? 'custom' : String(state.outageDays || 0);
     $('#outageDates').hidden = !custom;
@@ -1055,6 +1073,7 @@
       `Gerado em: ${when}`,
       `Período: ${outagePeriodLabel(data)}`,
     ];
+    if (data.unitName) lines.push(`Unidade: ${data.unitName}`);
     if (data.since) lines.push(`De: ${new Date(data.since).toLocaleString('pt-BR')}`);
     if (data.until) lines.push(`Até: ${new Date(data.until).toLocaleString('pt-BR')}`);
     lines.push(
@@ -1100,9 +1119,12 @@
     const url = URL.createObjectURL(blob);
     const d = new Date(data.generatedMs);
     const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+    const slug = data.unitName
+      ? data.unitName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 40)
+      : '';
     const a = document.createElement('a');
     a.href = url;
-    a.download = `relatorio-quedas-${stamp}.txt`;
+    a.download = `relatorio-quedas${slug ? '-' + slug : ''}-${stamp}.txt`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1360,6 +1382,7 @@
         </div>
         <div class="unit-card-meta">
           <span class="unit-ip-count" title="${ips.length} IP(s) monitorado(s)">${ips.length} IP${ips.length === 1 ? '' : 's'}</span>
+          <button class="mini-btn" data-action="unit-report" data-id="${esc(u.id)}" data-name="${esc(u.name)}" title="Relatório de quedas desta unidade" aria-label="Relatório de quedas de ${esc(u.name)}">📄</button>
           ${editable ? `
           <button class="mini-btn" data-action="edit" data-id="${esc(u.id)}" title="Editar unidade e IPs">✎</button>
           <button class="mini-btn del" data-action="delete-unit" data-id="${esc(u.id)}" title="Excluir unidade">✕</button>` : ''}
@@ -2613,6 +2636,7 @@
       if (action === 'import') openImport(cat);
       else if (action === 'export') openExport(cat);
       else if (action === 'test') checkOne(id);
+      else if (action === 'unit-report') openOutages(id, btn.dataset.name || '');
       else if (action === 'edit') openAdd(id);
       else if (action === 'delete-ip') deleteTarget(btn.dataset.unit, id);
       else if (action === 'delete-unit') deleteUnit(id);
@@ -2630,7 +2654,8 @@
     $('#btnGlobalImport').addEventListener('click', () => openImport());
     $('#btnGlobalExport').addEventListener('click', exportAll);
     $('#btnDoExport').addEventListener('click', doExport);
-    $('#btnOutages').addEventListener('click', openOutages);
+    $('#btnOutages').addEventListener('click', () => openOutages());
+    $('#btnOutageAll').addEventListener('click', () => openOutages());
     $('#selOutagePeriod').addEventListener('change', e => {
       const v = e.target.value;
       if (v === 'custom') {
