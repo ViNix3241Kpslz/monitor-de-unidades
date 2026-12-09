@@ -63,6 +63,18 @@ test('JS e CSS são servidos', async () => {
   }
 });
 
+test('o painel carrega os módulos novos antes de app.js', async () => {
+  const res = await fetch(app.base + '/');
+  const html = await res.text();
+  const appPos = html.indexOf('app/app.js');
+  assert.ok(appPos > 0, 'app.js não referenciado');
+  for (const rel of ['app/base-panel.js', 'app/outages.js', 'app/spreadsheet.js']) {
+    const pos = html.indexOf(rel);
+    assert.ok(pos > 0, `${rel} não referenciado`);
+    assert.ok(pos < appPos, `${rel} precisa ser carregado antes de app.js`);
+  }
+});
+
 test('arquivos internos e segredos não são servidos', async () => {
   const paths = [
     '/servidor/banco.db', '/SERVIDOR/banco.db', '/servidor/servidor.js',
