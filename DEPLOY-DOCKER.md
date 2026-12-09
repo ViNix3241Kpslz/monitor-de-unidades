@@ -116,6 +116,44 @@ O script recusa copiar se existir `banco.db-wal` (sinal de que o banco local nã
 
 > **Sem copiar o banco**, o contêiner começa com um banco novo (abas padrão e sem unidades). A base de Caieiras é carregada pelo painel quando o Admin abre, como no modo local.
 
+## 3.1 Migrar para outro PC (script)
+
+O script `docker\Migrar para Outro PC.bat` faz a migração em duas etapas, sem perder o histórico.
+
+**No PC antigo:** abra `docker\Migrar para Outro PC.bat` e escolha **1 — Preparar**. Ele:
+
+- guarda uma cópia do `servidor\banco.db` atual em `backups\migracao-<data>`;
+- sobe o contêiner, se necessário;
+- gera uma cópia **consistente** do banco que está no volume Docker (via `VACUUM INTO`, sem parar o monitor);
+- grava o resultado em `servidor\banco.db`, pronto para ser copiado.
+
+**Copie a pasta inteira do projeto** para o outro PC (de preferência com o Docker parado). Inclua `servidor\banco.db` e o `.env`; a pasta `backups/` é opcional.
+
+**No PC novo:** abra `docker\Migrar para Outro PC.bat` e escolha **2 — Instalar**. Ele:
+
+- instala o WSL 2 e o Docker Desktop via `winget` (se ainda não existirem);
+- abre o Docker Desktop e espera o motor ficar pronto;
+- constrói a imagem `monitor-de-unidades:3.8.0` a partir do código (não é preciso exportar imagem);
+- importa `servidor\banco.db` para o volume `monitor-unidades_monitor-data`;
+- sobe o painel, espera o healthcheck e abre `http://127.0.0.1:8787/`;
+- recria os atalhos **Monitor de Unidades** e **Parar Monitor de Unidades** na Área de Trabalho.
+
+> Se o Windows pedir reinício (WSL/Docker recém-instalados), reinicie e escolha a opção 2 de novo. O script é seguro para repetir: se o volume já existir, ele **preserva os dados** e não reimporta.
+
+Para forçar a reimportação (faz backup do volume antes):
+
+```powershell
+.\docker\migrar-para-outro-pc.ps1 -Instalar -ReimportarBanco
+```
+
+Para reconstruir a imagem após atualizar o código:
+
+```powershell
+.\docker\migrar-para-outro-pc.ps1 -Instalar -Rebuild
+```
+
+Log da migração: `%LOCALAPPDATA%\MonitorUnidades\migracao.log`.
+
 ## 4. Acesso pela rede e HTTPS
 
 Para acessar de outros computadores:

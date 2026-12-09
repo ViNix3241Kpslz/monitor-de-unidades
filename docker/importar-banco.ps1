@@ -37,23 +37,29 @@ if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -F
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item -LiteralPath $db -Destination (Join-Path $stage 'banco.db') -Force
 
+$oldEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$copyCode = 0
+
 Push-Location $root
 try {
   Write-Host 'Parando o container (se existir)...'
-  & $dockerExe compose stop monitor 2>$null | Out-Null
+  (& $dockerExe compose stop monitor 2>&1) | Out-Null
 
   Write-Host "Garantindo o volume $Volume..."
-  & $dockerExe volume create $Volume | Out-Null
+  (& $dockerExe volume create $Volume 2>&1) | Out-Null
 
   Write-Host "Copiando $name para o volume..."
   & $dockerExe run --rm `
     --mount "type=bind,source=$stage,target=/backup,readonly" `
     --mount "type=volume,source=$Volume,target=/data" `
-    $Image sh -c "cp '/backup/banco.db' /data/banco.db && rm -f /data/banco.db-wal /data/banco.db-shm && chown 1000:1000 /data /data/banco.db && chmod 0775 /data && chmod 0644 /data/banco.db"
-
-  if ($LASTEXITCODE -ne 0) { throw "Falha ao copiar o banco (codigo $LASTEXITCODE)." }
-  Write-Host 'Banco copiado. Agora rode: docker compose up -d'
+    $Image sh -c "cp '/backup/banco.db' /data/banco.db && rm -f /data/banco.db-wal /data/banco.db-shm && chown 1000:1000 /data /data/banco.db && chmod 0775 /data && chmod 0644 /data/banco.db" 2>&1 | ForEach-Object { Write-Host $_ }
+  $copyCode = $LASTEXITCODE
 } finally {
+  $ErrorActionPreference = $oldEap
   Pop-Location
   Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+if ($copyCode -ne 0) { throw "Falha ao copiar o banco (codigo $copyCode)." }
+Write-Host 'Banco copiado. Agora rode: docker compose up -d'

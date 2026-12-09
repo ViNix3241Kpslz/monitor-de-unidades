@@ -19,6 +19,20 @@ jobs:
           node-version: 24
       - name: Validar sintaxe
         run: npm run check
+      - name: Validar scripts PowerShell
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($file in Get-ChildItem docker -Filter *.ps1) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            foreach ($err in $errors) {
+              $failed = $true
+              Write-Host "::error file=$($file.FullName)::$($err.Message)"
+            }
+          }
+          if ($failed) { exit 1 }
       - name: Rodar suíte
         run: npm test
 
