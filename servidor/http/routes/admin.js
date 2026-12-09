@@ -1,0 +1,276 @@
+'use strict';
+/* Rotas administrativas: login do admin, visão geral, abas, configurações,
+   senha, backup, webhooks e limpeza. */
+
+const fs = require('fs');
+const path = require('path');
+const { json, readJson, adminCookieHeader } = require('../util');
+const { cleanText } = require('../../lib/validation');
+const { verifyPassword, hashPassword } = require('../../lib/password');
+
+function register(router, ctx) {
+  const { config, store, services, sessions, security, limits, dbInfo } = ctx;
+  const { db, settings, audit, categories, users, units } = store;
+  const { reports, alerts, sampler } = services;
+  const cookieOptions = { secureCookies: config.SECURE_COOKIES, sessionMs: config.SESSION_MS };
+
+  /* Autenticação do admin */
+  router.post('/api/admin/login', async (req, res, { clientIp }) => {
+    if (req.headers.origin && !security.originAllowed(req)) {
+      return json(res, 403, { ok: false, error: 'Origem não permitida.' });
+    }
+    if (limits.adminLogin.blocked(clientIp)) {
+      return json(res, 429, { ok: false, error: 'Muitas tentativas. Aguarde 10 minutos.' });
+    }
+    const body = await readJson(req, config.MAX_BODY);
+    if (!verifyPassword(body.password, settings.get('admin_hash'))) {
+      limits.adminLogin.fail(clientIp);
+      audit.add('admin', 'login_falhou', `IP ${clientIp}`);
+      return json(res, 401, { ok: false, error: 'Senha incorreta.' });
+    }
+    limits.adminLogin.reset(clientIp);
+    const token = sessions.createSession();
+    audit.add('admin', 'login', `IP ${clientIp}`);
+    return json(res, 200, {
+      ok: true,
+      mustChangePassword: users.mustChangeAdminPassword(),
+    }, { 'Set-Cookie': adminCookieHeader(req, token, false, cookieOptions) });
+  });
+
+  router.post('/api/admin/logout', (req, res) => {
+    const s = sessions.getSession(req);
+    if (s) {
+      sessions.sessions.delete(s.token);
+      audit.add('admin', 'logout', '');
+    }
+    return json(res, 200, { ok: true }, {
+      'Set-Cookie': adminCookieHeader(req, '', true, cookieOptions),
+    });
+  });
+
+  router.get('/api/admin/session', (req, res) => {
+    return json(res, 200, { ok: true, authenticated: !!sessions.getSession(req) });
+  });
+
+  router.get('/api/admin/overview', (req, res) => {
+    const byCat = {};
+    const byCatIps = {};
+    categories.list().forEach(c => {
+      byCat[c.key] = db.prepare('SELECT COUNT(*) AS c FROM units WHERE category = ?').get(c.key).c;
+      byCatIps[c.key] = db.prepare(`
+        SELECT COUNT(*) AS c FROM unit_ips t JOIN units u ON u.id = t.unit_id WHERE u.category = ?
+      `).get(c.key).c;
+    });
+    let dbSize = 0;
+    try { dbSize = fs.statSync(config.DB_PATH).size; } catch (_) { /* memória ou arquivo ausente */ }
+    const dayAgo = Date.now() - 24 * 3600 * 1000;
+    const h24 = db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(online),0) AS onl FROM checks WHERE ts_ms >= ?').get(dayAgo);
+    const perf = db.prepare(`
+      SELECT AVG(CASE WHEN online = 1 AND ms IS NOT NULL THEN ms END) AS ms,
+             AVG(loss) AS loss,
+             MAX(ts_ms) AS last
+      FROM checks WHERE ts_ms >= ?
+    `).get(dayAgo);
+    const rep = reports.dailyReport();
+    return json(res, 200, {
+      ok: true, version: config.VERSION, app: settings.get('app_name'),
+      items: units.countUnits(), units: units.countUnits(), targets: units.countTargets(),
+      byCategory: byCat, byCategoryIps: byCatIps, categories: categories.list(), dbSize,
+      dbPath: config.DB_PATH, dbMode: dbInfo.mode, dbError: dbInfo.error || '',
+      baseSeeded: settings.get('base_seeded', '') === '1',
+      uptime24h: h24.n ? Math.round((h24.onl / h24.n) * 1000) / 10 : null,
+      checks24h: h24.n,
+      latency24h: perf && perf.ms != null ? Math.round(perf.ms) : null,
+      loss24h: perf && perf.loss != null ? Math.round(perf.loss * 1000) / 10 : null,
+      lastCheck: perf ? perf.last : null,
+      downsToday: rep.today.count,
+      downsWeek: rep.week.count,
+      digestEnabled: settings.get('digest_enabled', '1') === '1',
+      digestTime: settings.get('digest_time', '17:00'),
+      openIncidents: db.prepare('SELECT COUNT(*) AS c FROM incidents WHERE ended_ms IS NULL').get().c,
+      samplerEnabled: sampler.enabled(), samplerInterval: sampler.seconds(),
+      samplerLast: sampler.state.lastAt || null,
+      samplerLastCount: sampler.state.lastCount,
+      samplerLastDuration: sampler.state.lastDuration,
+      pingEngine: 'Nativo (TCP + ICMP + SMTP)',
+      uptime: Math.round(process.uptime()), sessions: sessions.adminCount(),
+      allowWrite: settings.get('allow_write', '1') === '1',
+      defaultPort: Number(settings.get('default_port', '80')) || 80,
+      lastAudit: audit.last(),
+      defaultPassword: users.mustChangeAdminPassword(),
+    });
+  });
+
+  router.get('/api/admin/audit', (req, res, { url }) => {
+    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100));
+    return json(res, 200, { ok: true, items: audit.list(limit) });
+  });
+
+  /* --------------------------- Abas / Categorias ------------------------- */
+  router.post('/api/admin/categories', async (req, res) => {
+    const body = await readJson(req, config.MAX_BODY);
+    try {
+      const item = categories.create(body);
+      audit.add('admin', 'aba_criada', item.label);
+      return json(res, 201, { ok: true, item, items: categories.list() });
+    } catch (e) {
+      return json(res, 400, { ok: false, error: e.message });
+    }
+  });
+
+  const catItem = /^\/api\/admin\/categories\/([a-z0-9_-]+)$/;
+  router.put(catItem, async (req, res, { params }) => {
+    const key = params[0];
+    const row = db.prepare('SELECT * FROM categories WHERE key = ?').get(key);
+    if (!row) return json(res, 404, { ok: false, error: 'Aba não encontrada.' });
+    const body = await readJson(req, config.MAX_BODY);
+    try {
+      const item = categories.update(key, body);
+      audit.add('admin', 'aba_atualizada', `${row.label} → ${item.label}`);
+      return json(res, 200, { ok: true, item, items: categories.list() });
+    } catch (e) {
+      return json(res, 400, { ok: false, error: e.message });
+    }
+  });
+
+  router.delete(catItem, (req, res, { params }) => {
+    const key = params[0];
+    const row = db.prepare('SELECT * FROM categories WHERE key = ?').get(key);
+    if (!row) return json(res, 404, { ok: false, error: 'Aba não encontrada.' });
+    try {
+      categories.remove(key);
+    } catch (e) {
+      return json(res, e.code === 'IN_USE' ? 409 : 400, { ok: false, error: e.message });
+    }
+    audit.add('admin', 'aba_excluida', row.label);
+    return json(res, 200, { ok: true, items: categories.list() });
+  });
+
+  router.get('/api/admin/settings', (req, res) => {
+    return json(res, 200, {
+      ok: true,
+      appName: settings.get('app_name', 'Monitor de Unidades'),
+      defaultPort: Number(settings.get('default_port', '80')) || 80,
+      allowWrite: settings.get('allow_write', '1') === '1',
+      samplerEnabled: sampler.enabled(),
+      samplerInterval: sampler.seconds(),
+      alertsEnabled: settings.get('alerts_enabled', '0') === '1',
+      webhookUrl: settings.get('webhook_url', ''),
+      digestEnabled: settings.get('digest_enabled', '1') === '1',
+      digestTime: settings.get('digest_time', '17:00'),
+    });
+  });
+
+  router.post('/api/admin/settings', async (req, res) => {
+    const body = await readJson(req, config.MAX_BODY);
+    if (typeof body.appName === 'string' && body.appName.trim()) settings.set('app_name', cleanText(body.appName, 60));
+    const port = Number(body.defaultPort);
+    if (Number.isInteger(port) && port >= 1 && port <= 65535) settings.set('default_port', String(port));
+    if (typeof body.allowWrite === 'boolean') settings.set('allow_write', body.allowWrite ? '1' : '0');
+    if (typeof body.samplerEnabled === 'boolean') settings.set('sampler_enabled', body.samplerEnabled ? '1' : '0');
+    if (Number.isInteger(Number(body.samplerInterval))) {
+      settings.set('sampler_interval', String(Math.min(3600, Math.max(30, Number(body.samplerInterval)))));
+    }
+    if (typeof body.alertsEnabled === 'boolean') settings.set('alerts_enabled', body.alertsEnabled ? '1' : '0');
+    if (typeof body.webhookUrl === 'string') {
+      const val = cleanText(body.webhookUrl, 500);
+      if (val && !alerts.validWebhookUrl(val)) {
+        return json(res, 400, { ok: false, error: 'URL de webhook inválida. Use http/https público, sem usuário/senha na URL.' });
+      }
+      settings.set('webhook_url', val);
+    }
+    if (typeof body.digestEnabled === 'boolean') settings.set('digest_enabled', body.digestEnabled ? '1' : '0');
+    if (typeof body.digestTime === 'string' && /^\d{2}:\d{2}$/.test(body.digestTime)) {
+      settings.set('digest_time', body.digestTime);
+    }
+    audit.add('admin', 'configuracoes', 'Configurações atualizadas');
+    sampler.schedule();
+    return json(res, 200, { ok: true });
+  });
+
+  router.post('/api/admin/send-digest', async (req, res) => {
+    if (!alerts.validWebhookUrl(settings.get('webhook_url', ''))) {
+      return json(res, 400, { ok: false, error: 'Configure a URL do webhook antes de enviar o resumo.' });
+    }
+    const out = await alerts.sendDigestNow('manual');
+    return json(res, 200, {
+      ok: true, sent: out.webhook.sent, status: out.webhook.status,
+      report: out.report,
+      text: alerts.digestText(out.report),
+    });
+  });
+
+  router.post('/api/admin/test-webhook', async (req, res) => {
+    const body = await readJson(req, config.MAX_BODY);
+    const target = alerts.validWebhookUrl(cleanText(body.url || settings.get('webhook_url', ''), 500));
+    if (!target) return json(res, 400, { ok: false, error: 'Informe uma URL de webhook pública válida (http/https).' });
+    const result = await alerts.testWebhook(target);
+    if (!result.ok) return json(res, 502, { ok: false, error: result.error });
+    audit.add('admin', 'teste_webhook', target);
+    return json(res, 200, { ok: true, status: result.status });
+  });
+
+  router.post('/api/admin/password', async (req, res) => {
+    const body = await readJson(req, config.MAX_BODY);
+    if (!verifyPassword(body.current, settings.get('admin_hash'))) {
+      audit.add('admin', 'senha_falhou', 'Senha atual incorreta');
+      return json(res, 400, { ok: false, error: 'Senha atual incorreta.' });
+    }
+    if (String(body.next || '').length < 6) return json(res, 400, { ok: false, error: 'A nova senha precisa ter ao menos 6 caracteres.' });
+    settings.set('admin_hash', hashPassword(body.next));
+    settings.set('password_is_temp', '0');
+    audit.add('admin', 'senha_alterada', '');
+    return json(res, 200, { ok: true });
+  });
+
+  router.get('/api/admin/backup', (req, res) => {
+    const tmp = path.join(config.SERVER_DIR, `backup-${Date.now()}.db`);
+    try {
+      db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+      const data = fs.readFileSync(tmp);
+      fs.unlinkSync(tmp);
+      audit.add('admin', 'backup', `${data.length} bytes`);
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="monitor-backup-${new Date().toISOString().slice(0, 10)}.db"`,
+        'Content-Length': data.length,
+        'Cache-Control': 'no-store',
+      });
+      return res.end(data);
+    } catch (e) {
+      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (_) { /* ignora */ }
+      return json(res, 500, { ok: false, error: 'Falha no backup: ' + e.message });
+    }
+  });
+
+  router.post('/api/admin/wipe', async (req, res) => {
+    const body = await readJson(req, config.MAX_BODY);
+    if (body.confirm !== 'APAGAR') return json(res, 400, { ok: false, error: 'Confirmação inválida.' });
+    const targets = units.countTargets();
+    const unitCount = units.countUnits();
+    let result;
+    db.exec('BEGIN');
+    try {
+      result = units.wipe({ units: body.units === true });
+      db.exec('COMMIT');
+    } catch (e) {
+      try { db.exec('ROLLBACK'); } catch (_) { /* ignora */ }
+      return json(res, 500, { ok: false, error: e.message });
+    }
+    checksClearRuntime();
+    audit.add('admin', 'limpeza', body.units === true
+      ? `${unitCount} unidade(s) e ${targets} IP(s) removidos`
+      : `${targets} IP(s) removidos (unidades mantidas)`);
+    return json(res, 200, {
+      ok: true,
+      removed: result.removedTargets,
+      unitsRemoved: result.removedUnits,
+    });
+  });
+
+  function checksClearRuntime() {
+    if (ctx.checks) ctx.checks.clearRuntime();
+  }
+}
+
+module.exports = { register };

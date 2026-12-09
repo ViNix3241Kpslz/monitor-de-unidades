@@ -50,17 +50,44 @@ Projeto Padrão/
 │   ├── admin.css            # Visual do painel administrativo
 │   └── admin.js             # Lógica do painel administrativo
 ├── servidor/
-│   ├── servidor.js          # API + banco SQLite + arquivos estáticos
-│   ├── lib/ping-parse.js    # Interpretação pura da saída do ping (testável)
-│   ├── lib/net-parse.js     # Leitura pura do `net user` (ficha e lista)
-│   ├── lib/ldap-parse.js    # Filtro seguro e leitura de LDIF para o LDAP opcional
+│   ├── servidor.js          # Bootstrap: abre o banco, monta modelos/serviços e sobe o HTTP
+│   ├── config.js            # Variáveis de ambiente, caminhos e limites
+│   ├── db/
+│   │   ├── schema.js        # Esquema base do SQLite
+│   │   ├── migrations.js    # Migrações versionadas e migração do modelo antigo
+│   │   └── index.js         # Abertura/recuperação, retenção e limpeza do histórico
+│   ├── models/
+│   │   ├── index.js         # Montagem dos modelos
+│   │   ├── units.js         # Unidades, IPs, importação e base inicial
+│   │   ├── users.js         # Usuários do painel e hashes de senha
+│   │   ├── categories.js    # Abas do painel
+│   │   ├── checks.js        # Amostras, incidentes e estado do coletor
+│   │   ├── settings.js      # Configurações chave/valor
+│   │   ├── audit.js         # Trilha de auditoria
+│   │   └── install.js       # Primeiro uso e sementes
+│   ├── services/
+│   │   ├── reports.js       # Resumo diário, quedas, incidentes e histórico
+│   │   ├── alerts.js        # Webhooks e resumo diário
+│   │   ├── sampler.js       # Coletor periódico
+│   │   └── domain.js        # Active Directory (LDAP ou net user)
+│   ├── http/
+│   │   ├── app.js           # Composição da API e do servidor HTTP
+│   │   ├── router.js        # Roteador mínimo
+│   │   ├── sessions.js      # Sessões do admin e do painel
+│   │   ├── security.js      # CSRF, token do add-in e autorização de gravação
+│   │   ├── rate-limit.js    # Limites por IP
+│   │   ├── util.js          # JSON, cookies e leitura de corpo
+│   │   ├── static.js        # Arquivos estáticos permitidos
+│   │   └── routes/          # Rotas por domínio (status, units, reports, auth, admin…)
+│   ├── lib/                 # Funções puras (ping, LDAP, net, tempo, validação, senha, probe)
 │   ├── supervisor.js        # Controle em 8788 (ligar/desligar/reiniciar + log)
 │   ├── seed-caieiras.js     # Grava a base de Caieiras no banco
 │   ├── resetar-senha.js     # Gera senha temporária do admin (respeita MONITOR_DB)
 │   ├── node.exe             # Runtime portátil (não precisa instalar Node)
 │   ├── iniciar.bat          # Atalho para subir o servidor
 │   └── banco.db             # Banco de dados (um único arquivo, com a base inicial)
-├── test/                    # Suíte node:test (sem dependências)
+├── scripts/check.js         # Valida a sintaxe de todos os JS do projeto
+├── test/                    # Integração (servidor real) + testes unitários (unit-*)
 ├── .github/workflows/ci.yml # CI: testes + build/health da imagem
 ├── package.json             # Scripts start/test/check
 ├── Dockerfile               # Imagem Node 24 non-root com ICMP
@@ -242,13 +269,16 @@ O script cria um backup automático `banco.db.bak-AAAAMMDD-HHMMSS`, substitui as
 ### Testes e verificação
 
 ```bash
-node --test --test-concurrency=1 "test/**/*.test.js"   # sobe o servidor real com banco temporário e roda a suíte
-node --check servidor/servidor.js   # checagem de sintaxe (repita para os demais JS)
+node --test --test-concurrency=1 "test/**/*.test.js"   # suíte completa (servidor real + unitários)
+node --test --test-concurrency=1 "test/unit-*.test.js" # só modelos/funções, com banco em memória
+node scripts/check.js                                  # sintaxe de todos os JS do projeto
 ```
 
-No Windows, se o PowerShell bloquear `npm`, use `npm.cmd test` ou o comando `node --test --test-concurrency=1 "test/**/*.test.js"` acima.
+Os mesmos comandos estão em `npm test`, `npm run test:unit` e `npm run check`.
 
 A suíte não usa dependências e cobre status/páginas, arquivos internos e path traversal, escrita sem sessão, CORS/CSRF, login/cookie, **login e usuários do painel no servidor**, **token do add-in**, **parsers LDIF/LDAP e `net user`**, **relatório de quedas por unidade**, limite de corpo, CRUD de unidades/IPs, importação, histórico/incidentes, resumo horário de 30 dias, rotas do admin e a interpretação do ping (Windows/Linux, 0%/50%/100% de perda).
+
+Além da integração, os testes `unit-*` exercitam diretamente os modelos e funções puras: validação de IPs, datas/durações, hashes de senha, limites por IP, cookies/CORS, probe TCP, coletor, ciclo de incidentes, relatórios, importação e migrações — tudo com banco SQLite em memória e sem abrir porta de rede.
 
 ### Docker (servidor Linux/rede)
 

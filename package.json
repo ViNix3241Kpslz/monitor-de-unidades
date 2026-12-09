@@ -12,7 +12,8 @@
     "start": "node servidor/servidor.js",
     "supervisor": "node servidor/supervisor.js",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
-    "check": "node --check servidor/servidor.js && node --check servidor/supervisor.js && node --check servidor/resetar-senha.js && node --check servidor/lib/ping-parse.js && node --check servidor/lib/ldap-parse.js && node --check servidor/lib/net-parse.js && node --check app/util.js && node --check app/app.js && node --check app/auth.js && node --check app/users.js && node --check app/admin.js && node --check app/tv.js && node --check app/report.js && node --check office-addin/servir.js && node --check office-addin/taskpane.js"
+    "test:unit": "node --test --test-concurrency=1 \"test/unit-*.test.js\"",
+    "check": "node scripts/check.js"
   },
   "keywords": [
     "monitoramento",
