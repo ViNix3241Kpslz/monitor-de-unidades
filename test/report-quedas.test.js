@@ -87,9 +87,9 @@ test('conta as quedas por unidade e por IP até agora', async () => {
   assert.equal(b.open, 0);
 
   const zero = r.data.items.find(u => u.name === 'Unidade Sem Queda');
-  assert.ok(zero);
-  assert.equal(zero.count, 0);
-  assert.equal(zero.ips.length, 0);
+  assert.equal(zero, undefined, 'unidade sem quedas não deve aparecer na lista');
+  assert.ok(r.data.totals.quietUnits >= 1);
+  assert.equal(r.data.items.length, r.data.totals.unitsWithFalls);
 });
 
 test('período de 7 dias inclui as quedas de agora', async () => {
@@ -164,8 +164,19 @@ test('filtro por unidade combina com intervalo personalizado', async () => {
   const r = await api.req(`/api/report/outages?from=2000-01-01&to=2000-01-31&unit=${encodeURIComponent(unitId)}`);
   assert.equal(r.status, 200);
   assert.equal(r.data.custom, true);
-  assert.equal(r.data.items.length, 1);
+  assert.equal(r.data.items.length, 0);
+  assert.equal(r.data.totals.units, 1);
+  assert.equal(r.data.totals.quietUnits, 1);
   assert.equal(r.data.totals.incidents, 0);
+});
+
+test('unidade sem quedas aparece só como resumo, não na lista', async () => {
+  const r = await api.req('/api/report/outages?days=0');
+  assert.equal(r.status, 200);
+  assert.ok(!r.data.items.some(u => u.name === 'Unidade Sem Queda'));
+  assert.ok(r.data.items.every(u => u.count > 0));
+  assert.ok(r.data.totals.quietUnits >= 1);
+  assert.equal(r.data.totals.units, r.data.items.length + r.data.totals.quietUnits);
 });
 
 test('unidade inexistente devolve relatório vazio', async () => {

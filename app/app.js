@@ -979,10 +979,16 @@
     $('#outagesList').innerHTML = data.items.length
       ? rowsHtml
       : (state.outageUnit
-        ? '<div class="digest-empty">Unidade não encontrada ou removida.</div>'
+        ? (t.units === 0
+          ? '<div class="digest-empty">Unidade não encontrada ou removida.</div>'
+          : '<div class="digest-empty">Nenhuma queda registrada para esta unidade no período — ela ficou online.</div>')
         : (state.outageCategory
-          ? '<div class="digest-empty">Nenhuma unidade neste bloco.</div>'
-          : '<div class="digest-empty">Nenhuma unidade cadastrada.</div>'));
+          ? (t.units === 0
+            ? '<div class="digest-empty">Nenhuma unidade neste bloco.</div>'
+            : '<div class="digest-empty">Nenhuma unidade deste bloco teve quedas no período.</div>')
+          : (t.units === 0
+            ? '<div class="digest-empty">Nenhuma unidade cadastrada.</div>'
+            : '<div class="digest-empty">Nenhuma queda registrada no período — todas as unidades ficaram online.</div>')));
 
     const parts = [
       `${t.incidents} queda(s)`,
@@ -991,6 +997,11 @@
     ];
     if (t.uptimePct != null) parts.push(`Tempo online: ${fmtPct(t.uptimePct)}`);
     if (t.open) parts.push(`${t.open} em aberto agora`);
+    if (t.quietUnits) {
+      parts.push(t.quietUptimePct != null
+        ? `${t.quietUnits} unidade(s) sem quedas (${fmtPct(t.quietUptimePct)} online)`
+        : `${t.quietUnits} unidade(s) sem quedas`);
+    }
     $('#outagesFoot').textContent = parts.join(' · ');
   }
 
@@ -1093,7 +1104,7 @@
     if (data.until) lines.push(`Até: ${new Date(data.until).toLocaleString('pt-BR')}`);
     lines.push(
       '',
-      `Unidades cadastradas: ${t.units}`,
+      `Unidades no período: ${t.units}`,
       `Unidades que caíram: ${t.unitsWithFalls}`,
       `Quedas registradas: ${t.incidents}`,
       `Quedas em aberto agora: ${t.open}`,
@@ -1103,9 +1114,18 @@
       'Cada queda é contada por IP monitorado. Uma unidade com vários IPs pode',
       'ter mais de uma queda registrada no mesmo horário.',
       '',
-      pad('UNIDADE', 36) + pad('QUEDAS', 8) + pad('ABERTAS', 9) + pad('FORA DO AR', 14) + 'ONLINE',
-      '-'.repeat(90),
     );
+    if (!data.items.length) {
+      lines.push(
+        'NENHUMA QUEDA REGISTRADA NO PERÍODO — TODAS AS UNIDADES FICARAM ONLINE.',
+        '',
+      );
+    } else {
+      lines.push(
+        pad('UNIDADE', 36) + pad('QUEDAS', 8) + pad('ABERTAS', 9) + pad('FORA DO AR', 14) + 'ONLINE',
+        '-'.repeat(90),
+      );
+    }
     for (const u of data.items) {
       lines.push(pad(u.name, 36) + pad(u.count, 8) + pad(u.open, 9) + pad(fmtDur(u.downMs), 14) + fmtPct(u.uptimePct));
       for (const ip of u.ips) {
@@ -1121,6 +1141,13 @@
         }
         if (u.eventsTruncated) lines.push(`     ... e mais ${u.eventsTotal - u.events.length} queda(s).`);
       }
+    }
+    if (t.quietUnits) {
+      lines.push(
+        '',
+        `Unidades sem quedas no período: ${t.quietUnits}` +
+          (t.quietUptimePct != null ? ` (${fmtPct(t.quietUptimePct)} online)` : ''),
+      );
     }
     lines.push('', `Relatório gerado em ${when} — Monitor de Unidades`);
     return lines.join('\r\n');

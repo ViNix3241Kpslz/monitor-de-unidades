@@ -1315,7 +1315,12 @@ function outageReport(days = 0, fromMs = null, toMs = null, unitId = null, categ
 
   items.sort((a, b) => b.count - a.count || b.downMs - a.downMs || a.name.localeCompare(b.name, 'pt-BR'));
 
-  const totals = items.reduce((acc, u) => {
+  // O relatório mostra apenas unidades com queda (inclui as em aberto agora).
+  // As demais entram só como resumo no rodapé, para não poluir a lista.
+  const allItems = items;
+  const activeItems = allItems.filter(u => u.count > 0);
+
+  const totals = allItems.reduce((acc, u) => {
     acc.incidents += u.count;
     acc.open += u.open;
     acc.downMs += u.downMs;
@@ -1323,8 +1328,14 @@ function outageReport(days = 0, fromMs = null, toMs = null, unitId = null, categ
     acc.onlineChecks += u.onlineChecks;
     if (u.count > 0) acc.unitsWithFalls++;
     return acc;
-  }, { units: items.length, unitsWithFalls: 0, incidents: 0, open: 0, downMs: 0, checks: 0, onlineChecks: 0 });
+  }, { units: allItems.length, unitsWithFalls: 0, incidents: 0, open: 0, downMs: 0, checks: 0, onlineChecks: 0 });
   totals.uptimePct = totals.checks > 0 ? (totals.onlineChecks / totals.checks) * 100 : null;
+
+  const quiet = allItems.filter(u => u.count === 0);
+  const quietChecks = quiet.reduce((n, u) => n + u.checks, 0);
+  const quietOnline = quiet.reduce((n, u) => n + u.onlineChecks, 0);
+  totals.quietUnits = quiet.length;
+  totals.quietUptimePct = quietChecks > 0 ? (quietOnline / quietChecks) * 100 : null;
 
   return {
     ok: true,
@@ -1340,7 +1351,7 @@ function outageReport(days = 0, fromMs = null, toMs = null, unitId = null, categ
     until,
     windowMs: since > 0 ? windowMs : null,
     totals,
-    items,
+    items: activeItems,
   };
 }
 

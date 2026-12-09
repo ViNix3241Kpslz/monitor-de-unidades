@@ -196,6 +196,7 @@ O botão **Relatório TXT** no topo abre o resumo de quedas e a disponibilidade 
 
 - **Período:** todo o histórico, últimas 24 horas, 7/30 dias, **3, 6 ou 12 meses** ou um **intervalo personalizado** com data **de** e **até** (o "até" inclui o dia inteiro). O histórico horário é mantido por até **13 meses** (`MONITOR_HOURLY_RETENTION_DAYS`, padrão 400 dias).
 - **O que conta como queda:** cada incidente registrado (duas falhas seguidas). Uma unidade com vários IPs soma as quedas dos IPs.
+- **Lista enxuta:** o relatório mostra **apenas as unidades que tiveram queda** (incluindo as que estão em aberto agora). As unidades que ficaram online no período aparecem só no rodapé, como “N unidade(s) sem quedas”, com o tempo online delas quando houver amostras.
 - **De que dia a qual dia:** o modal mostra o intervalo analisado, e cada unidade pode ser expandida para ver **início → fim e a duração de cada queda**, por IP.
 - **Tempo online:** percentual de verificações online no período, com tempo estimado online (ex.: `99,2% · 29d 3h de 30d`). O relatório recorta quedas que começaram antes do período, contando só o tempo dentro da janela.
 - **Conteúdo do TXT:** período (de/até), totais, quedas em aberto, tempo fora do ar, tempo online e uma linha por unidade (com detalhe por IP e a lista de cada queda).
