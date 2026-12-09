@@ -34,6 +34,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0d0e13;
   --bg-soft: #14161d;
   --panel: #1a1c25;
@@ -209,11 +210,22 @@ svg { width: 18px; height: 18px; flex: none; }
 
 .control-group { display: flex; flex-direction: column; gap: 4px; }
 .control-group label, .field { font-size: 11px; font-weight: 650; color: var(--text-2); letter-spacing: .3px; }
-select, input[type="text"], input[type="number"], input[type="search"], input[type="date"] {
+select,
+input[type="text"],
+input[type="number"],
+input[type="search"],
+input[type="date"],
+input[type="tel"],
+input[type="url"],
+input[type="email"],
+input[type="password"],
+input:not([type]) {
   background: var(--surface); border: 1px solid var(--border); border-radius: 9px;
   padding: 9px 11px; outline: none; transition: .18s; min-height: 38px;
+  color: var(--text);
 }
 select:focus, input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(79,70,229,.13); }
+select::placeholder, input::placeholder { color: var(--text-3); opacity: 1; }
 .search-box { position: relative; flex: 2 1 300px; min-width: 240px; }
 .search-box svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 16px; color: var(--text-3); pointer-events: none; }
 .search-box input { width: 100%; padding-left: 35px; padding-right: 34px; }
