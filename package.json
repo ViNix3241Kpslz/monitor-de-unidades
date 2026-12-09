@@ -1,6 +1,6 @@
 {
   "name": "monitor-de-unidades",
-  "version": "3.8.0",
+  "version": "3.9.0",
   "private": true,
   "description": "Monitoramento de unidades e IPs com painel web, SQLite embutido e add-in do Excel",
   "main": "servidor/servidor.js",

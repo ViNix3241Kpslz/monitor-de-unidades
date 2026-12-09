@@ -209,7 +209,7 @@ svg { width: 18px; height: 18px; flex: none; }
 
 .control-group { display: flex; flex-direction: column; gap: 4px; }
 .control-group label, .field { font-size: 11px; font-weight: 650; color: var(--text-2); letter-spacing: .3px; }
-select, input[type="text"], input[type="number"], input[type="search"] {
+select, input[type="text"], input[type="number"], input[type="search"], input[type="date"] {
   background: var(--surface); border: 1px solid var(--border); border-radius: 9px;
   padding: 9px 11px; outline: none; transition: .18s; min-height: 38px;
 }
@@ -921,3 +921,45 @@ th { background: var(--bg-soft); position: sticky; top: 0; font-size: 10.5px; le
 .digest-row-time { font-size: 11px; color: var(--text-2); min-width: 80px; text-align: right; }
 .digest-empty { padding: 22px; text-align: center; color: var(--text-2); font-size: 12.5px; }
 .digest-foot { margin: 0; font-size: 11.5px; color: var(--text-2); }
+
+/* ------------------- Relatório de quedas: filtros e detalhes ------------------- */
+.outage-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.outage-dates { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.outage-dates input[type="date"] { min-height: 38px; }
+.outage-range { margin: 0; font-size: 11.5px; color: var(--text-2); }
+.outage-hero { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.digest-big.ok strong { color: var(--online); }
+.outage-item + .outage-item { border-top: 1px dashed var(--border); }
+.outage-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 12px; align-items: center; padding: 10px 14px; }
+.outage-row-main { display: flex; flex-direction: column; min-width: 0; }
+.outage-row-main b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outage-row-main small { font-size: 10.5px; color: var(--text-3); font-family: ui-monospace, Consolas, monospace; }
+.outage-row-num { font-weight: 800; color: var(--offline); font-variant-numeric: tabular-nums; }
+.outage-row-time { font-size: 11px; color: var(--text-2); min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+.outage-row-up { font-size: 11px; font-weight: 750; color: var(--online); min-width: 58px; text-align: right; font-variant-numeric: tabular-nums; }
+.outage-row-up.none { color: var(--text-3); font-weight: 600; }
+.outage-details { border-top: 1px dashed var(--border); }
+.outage-details > summary {
+  cursor: pointer; list-style: none; padding: 6px 14px 8px; font-size: 11px;
+  color: var(--text-2); user-select: none;
+}
+.outage-details > summary::-webkit-details-marker { display: none; }
+.outage-details > summary::before { content: '▸ '; color: var(--text-3); }
+.outage-details[open] > summary::before { content: '▾ '; }
+.outage-details > summary:hover { color: var(--text); }
+.outage-events { list-style: none; margin: 0; padding: 0 14px 10px; display: flex; flex-direction: column; gap: 3px; }
+.outage-event { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: baseline; font-size: 11px; padding: 3px 0; }
+.outage-event + .outage-event { border-top: 1px dotted var(--border); }
+.outage-event .ev-when { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.outage-event .ev-dur { color: var(--offline); font-weight: 700; text-align: right; min-width: 60px; font-variant-numeric: tabular-nums; }
+.outage-event .ev-ip { color: var(--text-3); font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outage-event .ev-ip em { font-style: normal; color: var(--text-2); }
+.outage-event.open .ev-dur { color: var(--offline); }
+.outage-more { margin: 0; padding: 0 14px 8px; font-size: 10.5px; color: var(--text-3); }
+@media (max-width: 560px) {
+  .outage-hero { grid-template-columns: 1fr; }
+  .outage-row { grid-template-columns: 1fr auto; row-gap: 4px; }
+  .outage-row-time, .outage-row-up { min-width: 0; }
+  .outage-event { grid-template-columns: 1fr; gap: 2px; }
+  .outage-event .ev-dur { text-align: left; }
+}

@@ -1,4 +1,4 @@
-# 🔐 Segurança — Monitor de Unidades 3.8
+# 🔐 Segurança — Monitor de Unidades 3.9
 
 Este documento resume as correções aplicadas sobre os achados da avaliação técnica.
 A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte delas.
@@ -26,7 +26,7 @@ A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte 
 - **Token dedicado do add-in:** `MONITOR_ADDIN_TOKEN` autentica `Bearer` em qualquer escrita, sem depender de loopback. O proxy do add-in injeta o token automaticamente e o segredo é comparado em tempo constante.
 - **Domínio por LDAP (opcional):** com `MONITOR_LDAP_URL` e `MONITOR_LDAP_BASE`, a busca/validação usa `ldapsearch` (AD e outros diretórios) em vez de `net user`. Se o utilitário não existir, o servidor cai no comportamento antigo do Windows.
 - **Logs em JSON:** `MONITOR_LOG_JSON=1` formata cada linha como `{ts, level, msg}` para Docker/coleta externa, sem alterar o log legível padrão.
-- **Relatório de quedas em TXT:** o painel consulta `/api/report/outages` e baixa um `.txt` com quedas por unidade/IP, totais, incidentes em aberto e tempo fora do ar até o momento da geração.
+- **Relatório de quedas em TXT:** o painel consulta `/api/report/outages` (períodos de 24h a 12 meses ou intervalo `from`/`to`) e baixa um `.txt` com quedas por unidade/IP, tempo online, e o início/fim/duração de cada queda. A janela é recortada, então uma queda que começou antes do período não infla o total.
 - **Coleta única no servidor:** instalações novas já vêm com o coletor ligado; com ele ativo, o painel não grava amostras duplicadas.
 - **Histórico por hora (`checks_hourly`):** consultas de 7/30 dias leem o resumo, não milhões de amostras.
 - **Migrações versionadas:** `schema_version` aplica cada mudança uma vez e guarda um backup antes de alterar banco com dados.

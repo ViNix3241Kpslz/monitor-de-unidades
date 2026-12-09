@@ -43,7 +43,7 @@ const ROOT = path.resolve(__dirname, '..');
 const DB_PATH = process.env.MONITOR_DB
   ? path.resolve(process.env.MONITOR_DB)
   : path.join(__dirname, 'banco.db');
-const VERSION = '3.8.0';
+const VERSION = '3.9.0';
 const STARTED_AT = Date.now();
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const MAX_BODY = 10 * 1024 * 1024;
@@ -168,6 +168,8 @@ const SCHEMA_SQL = `
     FOREIGN KEY (ip_id) REFERENCES unit_ips(id) ON DELETE CASCADE
   );
   CREATE INDEX IF NOT EXISTS ix_inc_ip ON incidents(ip_id, started_ms);
+  CREATE INDEX IF NOT EXISTS ix_inc_started ON incidents(started_ms);
+  CREATE INDEX IF NOT EXISTS ix_inc_ended ON incidents(ended_ms);
   CREATE TABLE IF NOT EXISTS schema_version (
     version    INTEGER PRIMARY KEY,
     name       TEXT NOT NULL,
@@ -540,13 +542,19 @@ try {
 }
 
 
-/* Retenção do histórico: 30 dias */
+/* Retenção do histórico: amostras cruas por 30 dias; resumo horário por
+   400 dias, o que permite relatórios de quedas de até ~13 meses. */
+const RAW_RETENTION_DAYS = Math.max(1, Number(process.env.MONITOR_RAW_RETENTION_DAYS) || 30);
+const HOURLY_RETENTION_DAYS = Math.max(RAW_RETENTION_DAYS, Number(process.env.MONITOR_HOURLY_RETENTION_DAYS) || 400);
 function pruneChecks() {
   try {
-    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
-    const r = db.prepare('DELETE FROM checks WHERE ts_ms < ?').run(cutoff);
-    db.prepare('DELETE FROM checks_hourly WHERE hour_ms < ?').run(cutoff);
+    const now = Date.now();
+    const rawCutoff = now - RAW_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+    const hourlyCutoff = now - HOURLY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+    const r = db.prepare('DELETE FROM checks WHERE ts_ms < ?').run(rawCutoff);
+    const h = db.prepare('DELETE FROM checks_hourly WHERE hour_ms < ?').run(hourlyCutoff);
     if (r.changes) console.log(`[historico] ${r.changes} amostra(s) antigas removidas`);
+    if (h.changes) console.log(`[historico] ${h.changes} resumo(s) horario(s) antigo(s) removido(s)`);
   } catch (e) { console.warn('Falha ao limpar histórico:', e.message); }
 }
 pruneChecks();
@@ -1074,6 +1082,18 @@ function dateKeyLocal(ts = Date.now()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/* Converte "AAAA-MM-DD" (data local) em milissegundos. `endOfDay` marca o
+   fim do dia, para que o "até" inclua o dia inteiro. Retorna null quando
+   o valor está vazio ou inválido. */
+function parseReportDay(value, endOfDay = false) {
+  const text = String(value == null ? '' : value).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(d.getTime())) return null;
+  return endOfDay ? d.getTime() + 86399999 : d.getTime();
+}
+
 function dailyReport() {
   const now = Date.now();
   const today = startOfDay(now);
@@ -1126,37 +1146,97 @@ function dailyReport() {
   };
 }
 
-/* Relatório de quedas por unidade, do início (ou dos últimos N dias) até
-   o momento em que o relatório é gerado. Cada incidente conta como uma
-   queda do IP; a unidade soma os IPs dela. */
-function outageReport(days = 0) {
+/* Relatório de quedas e disponibilidade por unidade. Aceita "últimos N
+   dias" (days) ou uma janela explícita (fromMs/toMs). O intervalo é
+   recortado: uma queda que começou antes do início do período entra
+   apenas pelo tempo em que esteve fora dentro do período. A
+   disponibilidade usa o resumo horário (checks_hourly), mantido por mais
+   tempo que as amostras cruas. */
+function outageReport(days = 0, fromMs = null, toMs = null) {
   const now = Date.now();
-  const since = days > 0 ? now - days * 86400000 : 0;
+  const hasFrom = Number.isFinite(fromMs);
+  const hasTo = Number.isFinite(toMs);
+  const custom = hasFrom || hasTo;
+  let since = hasFrom ? fromMs : (days > 0 ? now - days * 86400000 : 0);
+  let until = hasTo ? toMs : now;
+  if (until < since) { const swap = since; since = until; until = swap; }
+  const windowMs = Math.max(0, until - since);
+
+  // Incidentes com qualquer sobreposição com a janela.
   const rows = db.prepare(`
-    SELECT i.id, i.ip_id, i.started_ms, i.ended_ms,
-           t.ip, t.port, t.label, t.unit_id,
-           u.name AS unit_name, u.category
+    SELECT i.ip_id, i.started_ms, i.ended_ms,
+           t.ip, t.port, t.label, t.unit_id
     FROM incidents i
     JOIN unit_ips t ON t.id = i.ip_id
     JOIN units u ON u.id = t.unit_id
-    WHERE i.started_ms >= ?
+    WHERE i.started_ms <= ? AND (i.ended_ms IS NULL OR i.ended_ms >= ?)
     ORDER BY i.started_ms ASC
-  `).all(since);
+  `).all(until, since);
+
+  // Disponibilidade: amostras horárias dentro da janela.
+  const hourly = db.prepare(`
+    SELECT h.ip_id, t.unit_id,
+           COUNT(*) AS hours, SUM(h.total) AS total, SUM(h.online) AS online
+    FROM checks_hourly h
+    JOIN unit_ips t ON t.id = h.ip_id
+    WHERE h.hour_ms >= ? AND h.hour_ms <= ?
+    GROUP BY h.ip_id, t.unit_id
+  `).all(since, until);
 
   const units = db.prepare(`
     SELECT id, name, category FROM units ORDER BY name COLLATE NOCASE
   `).all();
-  const ipMaps = new Map();
+  const ipRows = new Map(db.prepare('SELECT id, unit_id, ip, port, label FROM unit_ips').all()
+    .map(r => [r.id, r]));
+
   const items = units.map(u => ({
     unitId: u.id, name: u.name, category: u.category,
     count: 0, open: 0, downMs: 0, firstAt: null, lastAt: null, ips: [],
+    checks: 0, onlineChecks: 0, uptimePct: null, onlineMs: null, measuredMs: null,
+    events: [], eventsTotal: 0, eventsTruncated: false,
   }));
   const byId = new Map(items.map(i => [i.unitId, i]));
+  const ipStats = new Map();
+  const unitHours = new Map();
+  const MAX_EVENTS_PER_UNIT = 200;
+  const MAX_EVENTS_TOTAL = 4000;
+  let eventsKept = 0;
 
+  for (const h of hourly) {
+    const stats = {
+      hours: Number(h.hours) || 0,
+      total: Number(h.total) || 0,
+      online: Number(h.online) || 0,
+    };
+    stats.uptimePct = stats.total > 0 ? (stats.online / stats.total) * 100 : null;
+    stats.measuredMs = Math.min(stats.hours * 3600000, windowMs > 0 ? windowMs : Infinity);
+    stats.onlineMs = stats.uptimePct != null ? Math.round((stats.uptimePct / 100) * stats.measuredMs) : null;
+    ipStats.set(h.ip_id, stats);
+
+    const unit = byId.get(h.unit_id);
+    if (!unit) continue;
+    unit.checks += stats.total;
+    unit.onlineChecks += stats.online;
+    unitHours.set(unit.unitId, Math.max(unitHours.get(unit.unitId) || 0, stats.hours));
+  }
+
+  for (const unit of items) {
+    if (unit.checks > 0) {
+      unit.uptimePct = (unit.onlineChecks / unit.checks) * 100;
+      const hours = unitHours.get(unit.unitId) || 0;
+      unit.measuredMs = Math.min(hours * 3600000, windowMs > 0 ? windowMs : Infinity);
+      unit.onlineMs = Math.round((unit.uptimePct / 100) * unit.measuredMs);
+    }
+  }
+
+  const ipMaps = new Map();
   for (const r of rows) {
     const unit = byId.get(r.unit_id);
     if (!unit) continue; // unidade removida não entra no relatório
-    const dur = Math.max(0, (r.ended_ms || now) - r.started_ms);
+
+    const start = Math.max(r.started_ms, since);
+    const end = Math.min(r.ended_ms || until, until);
+    const dur = Math.max(0, end - start);
     unit.count++;
     unit.downMs += dur;
     if (!r.ended_ms) unit.open++;
@@ -1167,35 +1247,77 @@ function outageReport(days = 0) {
     if (!m) { m = new Map(); ipMaps.set(unit.unitId, m); }
     let ip = m.get(r.ip_id);
     if (!ip) {
-      ip = { ip: r.ip || '', port: r.port || 80, label: r.label || '', count: 0, open: 0, downMs: 0, lastAt: null };
+      const st = ipStats.get(r.ip_id);
+      ip = {
+        ip: r.ip || '', port: r.port || 80, label: r.label || '',
+        count: 0, open: 0, downMs: 0, lastAt: null,
+        checks: st ? st.total : 0,
+        onlineChecks: st ? st.online : 0,
+        uptimePct: st ? st.uptimePct : null,
+        onlineMs: st ? st.onlineMs : null,
+        measuredMs: st ? st.measuredMs : null,
+      };
       m.set(r.ip_id, ip);
     }
     ip.count++;
     ip.downMs += dur;
     if (!r.ended_ms) ip.open++;
     if (ip.lastAt == null || r.started_ms > ip.lastAt) ip.lastAt = r.started_ms;
+
+    unit.eventsTotal++;
+    if (unit.events.length < MAX_EVENTS_PER_UNIT && eventsKept < MAX_EVENTS_TOTAL) {
+      unit.events.push({
+        ip: r.ip || '', port: r.port || 80, label: r.label || '',
+        startedMs: r.started_ms, endedMs: r.ended_ms || null,
+        open: !r.ended_ms, durationMs: dur,
+      });
+      eventsKept++;
+    } else {
+      unit.eventsTruncated = true;
+    }
   }
 
+  // IPs sem nenhuma queda no período também aparecem, com a disponibilidade.
   for (const unit of items) {
-    const m = ipMaps.get(unit.unitId);
-    unit.ips = m ? [...m.values()].sort((a, b) => b.count - a.count || b.downMs - a.downMs) : [];
+    const m = ipMaps.get(unit.unitId) || new Map();
+    ipMaps.set(unit.unitId, m);
+    for (const [ipId, st] of ipStats) {
+      if (m.has(ipId)) continue;
+      const row = ipRows.get(ipId);
+      if (!row || row.unit_id !== unit.unitId) continue;
+      m.set(ipId, {
+        ip: row.ip || '', port: row.port || 80, label: row.label || '',
+        count: 0, open: 0, downMs: 0, lastAt: null,
+        checks: st.total, onlineChecks: st.online, uptimePct: st.uptimePct,
+        onlineMs: st.onlineMs, measuredMs: st.measuredMs,
+      });
+    }
+    unit.ips = [...m.values()].sort((a, b) => b.count - a.count || b.downMs - a.downMs);
+    unit.events.sort((a, b) => b.startedMs - a.startedMs);
   }
+
   items.sort((a, b) => b.count - a.count || b.downMs - a.downMs || a.name.localeCompare(b.name, 'pt-BR'));
 
   const totals = items.reduce((acc, u) => {
     acc.incidents += u.count;
     acc.open += u.open;
     acc.downMs += u.downMs;
+    acc.checks += u.checks;
+    acc.onlineChecks += u.onlineChecks;
     if (u.count > 0) acc.unitsWithFalls++;
     return acc;
-  }, { units: items.length, unitsWithFalls: 0, incidents: 0, open: 0, downMs: 0 });
+  }, { units: items.length, unitsWithFalls: 0, incidents: 0, open: 0, downMs: 0, checks: 0, onlineChecks: 0 });
+  totals.uptimePct = totals.checks > 0 ? (totals.onlineChecks / totals.checks) * 100 : null;
 
   return {
     ok: true,
     generatedAt: nowIso(),
     generatedMs: now,
     days,
-    since: days > 0 ? since : null,
+    custom,
+    since: since > 0 ? since : null,
+    until,
+    windowMs: since > 0 ? windowMs : null,
     totals,
     items,
   };
@@ -2388,7 +2510,10 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/report/outages' && method === 'GET') {
     const days = Math.min(3650, Math.max(0, Number(url.searchParams.get('days')) || 0));
-    return json(res, 200, outageReport(days));
+    const fromMs = parseReportDay(url.searchParams.get('from'), false);
+    const toMs = parseReportDay(url.searchParams.get('to'), true);
+    const hasRange = Number.isFinite(fromMs) || Number.isFinite(toMs);
+    return json(res, 200, outageReport(hasRange ? 0 : days, fromMs, toMs));
   }
   if (p === '/api/incidents' && method === 'GET') {
     const hours = Math.min(8760, Math.max(1, Number(url.searchParams.get('hours')) || 168));

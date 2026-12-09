@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Monitor de Unidades 3.8 — Unidades e IPs</title>
+  <title>Monitor de Unidades 3.9 — Unidades e IPs</title>
   <meta name="description" content="Sistema de monitoramento de unidades com vários IPs por unidade, importação de planilha Excel e ping nativo TCP + ICMP + SMTP.">
   <link rel="icon" href="app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="app/styles.css">
@@ -25,7 +25,7 @@
         </div>
         <div class="brand-text">
           <h1>Unidades e IPs Online<span>.</span></h1>
-          <p>Monitoramento de unidades em tempo real <span class="ui-version">UI 3.8</span></p>
+          <p>Monitoramento de unidades em tempo real <span class="ui-version">UI 3.9</span></p>
         </div>
       </div>
 
@@ -175,7 +175,7 @@
     <main class="board" id="board"></main>
 
     <footer class="footer">
-      <span>Monitor de Unidades · UI 3.8 · abas dinâmicas · unidades com vários IPs · ping nativo TCP + ICMP + SMTP no servidor</span>
+      <span>Monitor de Unidades · UI 3.9 · abas dinâmicas · unidades com vários IPs · ping nativo TCP + ICMP + SMTP no servidor</span>
       <span id="footerInfo">0 unidades · 0 IPs</span>
     </footer>
   </div>
@@ -423,22 +423,41 @@
   <div class="modal-backdrop" id="modalOutages" hidden>
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="outagesTitle">
       <div class="modal-head">
-        <div><h3 id="outagesTitle">Relatório de quedas</h3><p class="modal-sub" id="outagesSub">Quantas vezes cada unidade caiu até agora.</p></div>
+        <div><h3 id="outagesTitle">Relatório de quedas</h3><p class="modal-sub" id="outagesSub">Quedas, tempo fora do ar e tempo online por unidade, no período escolhido.</p></div>
         <button class="icon-btn" data-close="modalOutages" aria-label="Fechar">✕</button>
       </div>
       <div class="modal-body">
-        <div class="control-group" style="max-width:340px">
-          <label for="selOutagePeriod">Período</label>
-          <select id="selOutagePeriod">
-            <option value="0" selected>Todo o período (até agora)</option>
-            <option value="1">Últimas 24 horas</option>
-            <option value="7">Últimos 7 dias</option>
-            <option value="30">Últimos 30 dias</option>
-          </select>
+        <div class="outage-filters">
+          <div class="control-group">
+            <label for="selOutagePeriod">Período</label>
+            <select id="selOutagePeriod">
+              <option value="0" selected>Todo o período (até agora)</option>
+              <option value="1">Últimas 24 horas</option>
+              <option value="7">Últimos 7 dias</option>
+              <option value="30">Últimos 30 dias</option>
+              <option value="90">Últimos 3 meses</option>
+              <option value="180">Últimos 6 meses</option>
+              <option value="365">Últimos 12 meses</option>
+              <option value="custom">Escolher datas (de / até)…</option>
+            </select>
+          </div>
+          <div class="outage-dates" id="outageDates" hidden>
+            <div class="control-group">
+              <label for="inpOutageFrom">De</label>
+              <input type="date" id="inpOutageFrom">
+            </div>
+            <div class="control-group">
+              <label for="inpOutageTo">Até</label>
+              <input type="date" id="inpOutageTo">
+            </div>
+            <button class="btn btn-outline" id="btnOutageApply" type="button">Aplicar</button>
+          </div>
         </div>
-        <div class="digest-hero">
+        <p class="outage-range" id="outageRange"></p>
+        <div class="digest-hero outage-hero">
           <div class="digest-big"><strong id="outagesTotal">0</strong><span>quedas no período</span></div>
           <div class="digest-big week"><strong id="outagesUnits">0</strong><span>unidades afetadas</span></div>
+          <div class="digest-big ok"><strong id="outagesUptime">—</strong><span>tempo online</span></div>
         </div>
         <div class="digest-list" id="outagesList"></div>
         <p class="digest-foot" id="outagesFoot"></p>

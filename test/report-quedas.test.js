@@ -100,6 +100,54 @@ test('período de 7 dias inclui as quedas de agora', async () => {
   assert.equal(r.data.totals.incidents, 3);
 });
 
+test('intervalo personalizado (de/até) inclui o dia de hoje', async () => {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  const iso = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const r = await api.req(`/api/report/outages?from=${iso}&to=${iso}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.custom, true);
+  assert.equal(r.data.days, 0);
+  assert.ok(r.data.since > 0);
+  assert.ok(r.data.until > r.data.since);
+  assert.ok(r.data.windowMs > 0);
+  assert.equal(r.data.totals.incidents, 3);
+});
+
+test('intervalo no passado não traz as quedas de agora', async () => {
+  const r = await api.req('/api/report/outages?from=2000-01-01&to=2000-01-31');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.custom, true);
+  assert.equal(r.data.totals.incidents, 0);
+  assert.equal(r.data.totals.uptimePct, null);
+});
+
+test('datas inválidas caem no comportamento de "todo o período"', async () => {
+  const r = await api.req('/api/report/outages?from=xx&to=yy');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.custom, false);
+  assert.equal(r.data.days, 0);
+  assert.equal(r.data.totals.incidents, 3);
+});
+
+test('calcula tempo online e detalha cada queda', async () => {
+  const r = await api.req('/api/report/outages?days=0');
+  assert.equal(r.status, 200);
+  const unit = r.data.items.find(u => u.unitId === unitId);
+  assert.ok(unit.checks > 0, 'sem verificações para calcular o tempo online');
+  assert.ok(unit.uptimePct != null && unit.uptimePct >= 0 && unit.uptimePct <= 100);
+  assert.ok(unit.onlineMs != null && unit.measuredMs != null);
+  assert.ok(unit.eventsTotal >= 3);
+  assert.ok(unit.events.length >= 3);
+  for (const ev of unit.events) {
+    assert.ok(ev.startedMs > 0);
+    assert.ok(ev.durationMs >= 0);
+    assert.equal(typeof ev.open, 'boolean');
+  }
+  assert.ok(r.data.totals.uptimePct != null);
+  assert.ok(r.data.totals.checks > 0);
+});
+
 test('relatório ordena as unidades com mais quedas primeiro', async () => {
   const r = await api.req('/api/report/outages?days=0');
   const counts = r.data.items.map(u => u.count);

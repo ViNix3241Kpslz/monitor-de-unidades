@@ -133,7 +133,7 @@ O script `docker\Migrar para Outro PC.bat` faz a migração em duas etapas, sem 
 
 - instala o WSL 2 e o Docker Desktop via `winget` (se ainda não existirem);
 - abre o Docker Desktop e espera o motor ficar pronto;
-- constrói a imagem `monitor-de-unidades:3.8.0` a partir do código (não é preciso exportar imagem);
+- constrói a imagem `monitor-de-unidades:3.9.0` a partir do código (não é preciso exportar imagem);
 - importa `servidor\banco.db` para o volume `monitor-unidades_monitor-data`;
 - sobe o painel, espera o healthcheck e abre `http://127.0.0.1:8787/`;
 - recria os atalhos **Monitor de Unidades** e **Parar Monitor de Unidades** na Área de Trabalho.
@@ -209,6 +209,8 @@ MONITOR_ALLOWED_ORIGINS=https://monitor.prefeitura.local
 | `MONITOR_LDAP_BIND_DN` | vazio | DN da conta de bind somente leitura (opcional) |
 | `MONITOR_LDAP_BIND_PASSWORD` | vazio | Senha da conta de bind (opcional) |
 | `MONITOR_LDAP_DOMAIN` | vazio | Nome do domínio exibido no painel (opcional) |
+| `MONITOR_RAW_RETENTION_DAYS` | `30` | Dias de amostras cruas (gráficos de 24h/7d/30d) |
+| `MONITOR_HOURLY_RETENTION_DAYS` | `400` | Dias do resumo horário (relatório de quedas, até ~13 meses) |
 | `TZ` | `America/Sao_Paulo` | Fuso dos horários e relatórios |
 
 > **Atenção:** com `MONITOR_TRUST_LOCAL=0`, a gravação pela rede exige sessão admin do painel (`admin`/senha do painel) ou do `admin.html`. Troque a senha padrão do `admin.html` no primeiro acesso.

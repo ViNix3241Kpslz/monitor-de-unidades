@@ -88,6 +88,8 @@
     reportTimer: null,
     outageReport: null,
     outageDays: 0,
+    outageFrom: '',
+    outageTo: '',
     outageReq: 0,
     supervisorOk: false,
     serverPoll: null,
@@ -860,7 +862,9 @@
     const m = Math.floor(s / 60);
     if (m < 60) return `${m}min`;
     const h = Math.floor(m / 60);
-    return `${h}h ${m % 60}min`;
+    if (h < 24) return `${h}h ${m % 60}min`;
+    const d = Math.floor(h / 24);
+    return `${d}d ${h % 24}h`;
   }
 
   function openDigest() {
@@ -885,10 +889,11 @@
     showModal('modalDigest');
   }
 
-  function outagePeriodLabel(days) {
-    if (!days) return 'Todo o período (até agora)';
-    if (days === 1) return 'Últimas 24 horas';
-    return `Últimos ${days} dias`;
+  function fmtDate(ms) {
+    if (ms == null) return '—';
+    return new Date(ms).toLocaleDateString('pt-BR', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+    });
   }
 
   function fmtDateTime(ms) {
@@ -899,41 +904,111 @@
     });
   }
 
+  function fmtPct(v) {
+    if (v == null || !Number.isFinite(Number(v))) return '—';
+    const n = Number(v);
+    return `${n.toFixed(n >= 99.95 ? 2 : 1).replace('.', ',')}%`;
+  }
+
+  function toIsoDate(d) {
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  function outagePeriodLabel(data) {
+    if (!data) return 'Todo o período (até agora)';
+    if (data.custom) {
+      const from = data.since ? fmtDate(data.since) : 'início';
+      const to = data.until ? fmtDate(data.until) : 'agora';
+      return `${from} até ${to}`;
+    }
+    const days = Number(data.days) || 0;
+    if (!days) return 'Todo o período (até agora)';
+    if (days === 1) return 'Últimas 24 horas';
+    if (days >= 90 && days % 30 === 0) return `Últimos ${days / 30} meses`;
+    return `Últimos ${days} dias`;
+  }
+
   function renderOutages(data) {
     const t = data.totals;
     $('#outagesTotal').textContent = t.incidents;
     $('#outagesUnits').textContent = t.unitsWithFalls;
-    $('#outagesSub').textContent = `${outagePeriodLabel(data.days)} · gerado em ${fmtDateTime(data.generatedMs)}`;
-    $('#outagesList').innerHTML = data.items.length
-      ? data.items.map(u => `
-        <div class="digest-row">
-          <div class="digest-row-main">
-            <b>${esc(u.name)}</b>
-            <small>${u.count ? `${u.ips.length} IP(s) · última queda ${fmtDateTime(u.lastAt)}` : 'sem quedas registradas'}</small>
+    $('#outagesUptime').textContent = fmtPct(t.uptimePct);
+    $('#outagesSub').textContent = `${outagePeriodLabel(data)} · gerado em ${fmtDateTime(data.generatedMs)}`;
+    const rangeText = data.since
+      ? `Período analisado: ${fmtDateTime(data.since)} até ${fmtDateTime(data.until)}`
+      : `Todo o histórico registrado, até ${fmtDateTime(data.until || data.generatedMs)}`;
+    $('#outageRange').textContent = `${rangeText} · ${t.checks} verificação(ões) considerada(s)`;
+
+    const rowsHtml = data.items.map(u => {
+      const upTitle = u.uptimePct != null
+        ? `${fmtPct(u.uptimePct)} online (${fmtDur(u.onlineMs)} de ${fmtDur(u.measuredMs)})`
+        : 'sem amostras no período';
+      const events = u.events && u.events.length ? `
+        <details class="outage-details">
+          <summary>${u.events.length}${u.eventsTruncated ? '+' : ''} queda(s) — ver de/até</summary>
+          <ul class="outage-events">
+            ${u.events.map(ev => `
+              <li class="outage-event${ev.open ? ' open' : ''}">
+                <span class="ev-ip">${esc(ev.ip)}${ev.port ? ':' + ev.port : ''}${ev.label ? ` <em>${esc(ev.label)}</em>` : ''}</span>
+                <span class="ev-when">${fmtDateTime(ev.startedMs)} → ${ev.open ? 'em aberto' : fmtDateTime(ev.endedMs)}</span>
+                <span class="ev-dur">${fmtDur(ev.durationMs)}</span>
+              </li>`).join('')}
+          </ul>
+          ${u.eventsTruncated ? `<p class="outage-more">Mostrando ${u.events.length} de ${u.eventsTotal} queda(s); o total acima considera todas.</p>` : ''}
+        </details>` : '';
+      return `
+        <div class="outage-item">
+          <div class="outage-row">
+            <div class="outage-row-main">
+              <b>${esc(u.name)}</b>
+              <small>${u.count ? `${u.ips.length} IP(s) · última queda ${fmtDateTime(u.lastAt)}` : 'sem quedas registradas'}</small>
+            </div>
+            <div class="outage-row-num">${u.count}×</div>
+            <div class="outage-row-time" title="Tempo fora do ar no período">${u.count ? fmtDur(u.downMs) : '—'}</div>
+            <div class="outage-row-up${u.uptimePct == null ? ' none' : ''}" title="${esc(upTitle)}">${fmtPct(u.uptimePct)}</div>
           </div>
-          <div class="digest-row-num">${u.count}×</div>
-          <div class="digest-row-time">${u.count ? (u.open ? `${u.open} em aberto` : fmtDur(u.downMs)) : '—'}</div>
-        </div>`).join('')
+          ${events}
+        </div>`;
+    }).join('');
+
+    $('#outagesList').innerHTML = data.items.length
+      ? rowsHtml
       : '<div class="digest-empty">Nenhuma unidade cadastrada.</div>';
+
     const parts = [
       `${t.incidents} queda(s)`,
       `${t.unitsWithFalls} de ${t.units} unidade(s) afetada(s)`,
       `Tempo somado fora do ar: ${fmtDur(t.downMs)}`,
     ];
+    if (t.uptimePct != null) parts.push(`Tempo online: ${fmtPct(t.uptimePct)}`);
     if (t.open) parts.push(`${t.open} em aberto agora`);
     $('#outagesFoot').textContent = parts.join(' · ');
   }
 
-  async function loadOutages(days) {
+  async function loadOutages(days, from, to) {
     const req = (state.outageReq = (state.outageReq || 0) + 1);
     state.outageDays = Number(days) || 0;
+    state.outageFrom = from || '';
+    state.outageTo = to || '';
     state.outageReport = null;
     $('#btnDownloadOutages').disabled = true;
     $('#outagesList').innerHTML = '<div class="digest-empty">Gerando relatório…</div>';
     $('#outagesTotal').textContent = '—';
     $('#outagesUnits').textContent = '—';
+    $('#outagesUptime').textContent = '—';
+    $('#outageRange').textContent = '';
+
+    const params = new URLSearchParams();
+    if (state.outageFrom || state.outageTo) {
+      if (state.outageFrom) params.set('from', state.outageFrom);
+      if (state.outageTo) params.set('to', state.outageTo);
+    } else {
+      params.set('days', String(state.outageDays));
+    }
+
     try {
-      const res = await fetchWithTimeout(`${API_BASE}/api/report/outages?days=${state.outageDays}`, { cache: 'no-store' }, 6000);
+      const res = await fetchWithTimeout(`${API_BASE}/api/report/outages?${params.toString()}`, { cache: 'no-store' }, 8000);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (!data || !data.ok) throw new Error((data && data.error) || 'resposta inválida');
@@ -952,8 +1027,18 @@
 
   function openOutages() {
     showModal('modalOutages');
-    $('#selOutagePeriod').value = String(state.outageDays || 0);
-    loadOutages(state.outageDays || 0);
+    const custom = !!(state.outageFrom || state.outageTo);
+    $('#selOutagePeriod').value = custom ? 'custom' : String(state.outageDays || 0);
+    $('#outageDates').hidden = !custom;
+    if (custom) {
+      $('#inpOutageFrom').value = state.outageFrom || '';
+      $('#inpOutageTo').value = state.outageTo || '';
+    } else if (!$('#inpOutageFrom').value) {
+      const today = new Date();
+      $('#inpOutageFrom').value = toIsoDate(new Date(today.getTime() - 29 * 86400000));
+      $('#inpOutageTo').value = toIsoDate(today);
+    }
+    loadOutages(state.outageDays || 0, state.outageFrom, state.outageTo);
   }
 
   function buildOutagesTxt(data) {
@@ -965,12 +1050,13 @@
     const when = new Date(data.generatedMs).toLocaleString('pt-BR');
     const t = data.totals;
     const lines = [
-      'MONITOR DE UNIDADES — RELATÓRIO DE QUEDAS',
-      '='.repeat(80),
+      'MONITOR DE UNIDADES — RELATÓRIO DE QUEDAS E DISPONIBILIDADE',
+      '='.repeat(90),
       `Gerado em: ${when}`,
-      `Período: ${outagePeriodLabel(data.days)}`,
+      `Período: ${outagePeriodLabel(data)}`,
     ];
-    if (data.since) lines.push(`Desde: ${new Date(data.since).toLocaleString('pt-BR')}`);
+    if (data.since) lines.push(`De: ${new Date(data.since).toLocaleString('pt-BR')}`);
+    if (data.until) lines.push(`Até: ${new Date(data.until).toLocaleString('pt-BR')}`);
     lines.push(
       '',
       `Unidades cadastradas: ${t.units}`,
@@ -978,18 +1064,28 @@
       `Quedas registradas: ${t.incidents}`,
       `Quedas em aberto agora: ${t.open}`,
       `Tempo somado fora do ar: ${fmtDur(t.downMs)}`,
+      `Tempo online: ${fmtPct(t.uptimePct)} (${t.onlineChecks} de ${t.checks} verificações)`,
       '',
       'Cada queda é contada por IP monitorado. Uma unidade com vários IPs pode',
       'ter mais de uma queda registrada no mesmo horário.',
       '',
-      pad('UNIDADE', 42) + pad('QUEDAS', 8) + pad('ABERTAS', 9) + 'TEMPO FORA',
-      '-'.repeat(80),
+      pad('UNIDADE', 36) + pad('QUEDAS', 8) + pad('ABERTAS', 9) + pad('FORA DO AR', 14) + 'ONLINE',
+      '-'.repeat(90),
     );
     for (const u of data.items) {
-      lines.push(pad(u.name, 42) + pad(u.count, 8) + pad(u.open, 9) + fmtDur(u.downMs));
+      lines.push(pad(u.name, 36) + pad(u.count, 8) + pad(u.open, 9) + pad(fmtDur(u.downMs), 14) + fmtPct(u.uptimePct));
       for (const ip of u.ips) {
         const label = `${ip.ip}:${ip.port}${ip.label ? ` (${ip.label})` : ''}`;
-        lines.push('   ' + pad(label, 38) + pad(ip.count, 8) + pad(ip.open, 9) + fmtDur(ip.downMs));
+        lines.push('   ' + pad(label, 32) + pad(ip.count, 8) + pad(ip.open, 9) + pad(fmtDur(ip.downMs), 14) + fmtPct(ip.uptimePct));
+      }
+      if (u.events && u.events.length) {
+        lines.push('   Quedas (início -> fim / duração):');
+        for (const ev of u.events) {
+          const name = `${ev.ip}:${ev.port}${ev.label ? ` (${ev.label})` : ''}`;
+          const fim = ev.open ? 'em aberto' : new Date(ev.endedMs).toLocaleString('pt-BR');
+          lines.push(`     ${fmtDateTime(ev.startedMs)} -> ${fim}  ${fmtDur(ev.durationMs)}  ${name}`);
+        }
+        if (u.eventsTruncated) lines.push(`     ... e mais ${u.eventsTotal - u.events.length} queda(s).`);
       }
     }
     lines.push('', `Relatório gerado em ${when} — Monitor de Unidades`);
@@ -2535,7 +2631,24 @@
     $('#btnGlobalExport').addEventListener('click', exportAll);
     $('#btnDoExport').addEventListener('click', doExport);
     $('#btnOutages').addEventListener('click', openOutages);
-    $('#selOutagePeriod').addEventListener('change', e => loadOutages(Number(e.target.value)));
+    $('#selOutagePeriod').addEventListener('change', e => {
+      const v = e.target.value;
+      if (v === 'custom') {
+        $('#outageDates').hidden = false;
+        if (!$('#inpOutageFrom').value) $('#inpOutageFrom').value = toIsoDate(new Date(Date.now() - 29 * 86400000));
+        if (!$('#inpOutageTo').value) $('#inpOutageTo').value = toIsoDate(new Date());
+        return; // espera o "Aplicar"
+      }
+      $('#outageDates').hidden = true;
+      loadOutages(Number(v));
+    });
+    $('#btnOutageApply').addEventListener('click', () => {
+      const from = $('#inpOutageFrom').value;
+      const to = $('#inpOutageTo').value;
+      if (!from && !to) { toast('Escolha a data inicial e/ou final.', 'warn'); return; }
+      if (from && to && from > to) { toast('A data inicial precisa ser anterior à final.', 'warn'); return; }
+      loadOutages(0, from, to);
+    });
     $('#btnDownloadOutages').addEventListener('click', downloadOutagesTxt);
     const dz = $('#dropzone'), fi = $('#fileInput');
     dz.addEventListener('click', () => fi.click());

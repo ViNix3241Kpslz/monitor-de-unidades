@@ -24,6 +24,8 @@ Sistema de monitoramento de unidades. Cada unidade tem **nome, categoria, telefo
 >
 > **Novidade da 3.8:** botão **Relatório TXT** no topo. Ele mostra e baixa um relatório com **quantas vezes cada unidade caiu** (e cada IP), do início — ou dos últimos 24h/7/30 dias — até o momento em que o relatório é gerado. O TXT inclui totais, quedas em aberto, tempo fora do ar e a data/hora exata da geração.
 >
+> **Novidade da 3.9:** o relatório de quedas ganhou **período personalizado** (de/até, além de 3/6/12 meses), **tempo online** por unidade/IP e o **detalhe de cada queda** (início, fim e duração). O resumo horário passou a ser mantido por **400 dias** (~13 meses) para viabilizar relatórios longos, sem guardar as amostras cruas por mais de 30 dias.
+>
 > **Prefere dentro do Excel?** Veja [`office-addin/README.md`](office-addin/README.md) — há um **Add-in Office.js real** com botões na faixa do Excel para importar da planilha e exportar o status de volta.
 
 ---
@@ -190,11 +192,13 @@ Também funciona com o **nome e o IP juntos**, sem cabeçalho de coluna:
 Use **Exportar tudo** no topo ou o **ExportList** de cada coluna. A planilha traz a aba **Unidades** (nome, quantidade de IPs, contatos) e as abas de IPs com status, latência e última verificação. O painel administrativo também exporta em **Unidades e IPs → ⬇ Exportar .xlsx**.
 
 ### 7.1 Relatório de quedas em TXT
-O botão **Relatório TXT** no topo abre o resumo de quedas por unidade e permite baixar um `.txt`:
+O botão **Relatório TXT** no topo abre o resumo de quedas e a disponibilidade por unidade, e permite baixar um `.txt`:
 
-- **Período:** todo o histórico até agora, últimas 24 horas, 7 dias ou 30 dias.
-- **O que conta como queda:** cada incidente registrado (duas falhas seguidas). Uma unidade com vários IPs soma as quedas dos IPs e mostra o detalhe de cada um.
-- **Conteúdo do TXT:** data/hora da geração, totais, quedas em aberto, tempo fora do ar e uma linha por unidade (com detalhe por IP).
+- **Período:** todo o histórico, últimas 24 horas, 7/30 dias, **3, 6 ou 12 meses** ou um **intervalo personalizado** com data **de** e **até** (o "até" inclui o dia inteiro). O histórico horário é mantido por até **13 meses** (`MONITOR_HOURLY_RETENTION_DAYS`, padrão 400 dias).
+- **O que conta como queda:** cada incidente registrado (duas falhas seguidas). Uma unidade com vários IPs soma as quedas dos IPs.
+- **De que dia a qual dia:** o modal mostra o intervalo analisado, e cada unidade pode ser expandida para ver **início → fim e a duração de cada queda**, por IP.
+- **Tempo online:** percentual de verificações online no período, com tempo estimado online (ex.: `99,2% · 29d 3h de 30d`). O relatório recorta quedas que começaram antes do período, contando só o tempo dentro da janela.
+- **Conteúdo do TXT:** período (de/até), totais, quedas em aberto, tempo fora do ar, tempo online e uma linha por unidade (com detalhe por IP e a lista de cada queda).
 - **Abrir relatório de disponibilidade:** o mesmo modal tem o atalho para o `relatorio.html` com o histórico de 7 dias.
 
 ### 8. Interface pensada para listas grandes
@@ -297,7 +301,7 @@ O banco é **um único arquivo**: `servidor/banco.db`. A pasta pode ser copiada 
 - Cada verificação feita pelo painel (automática a cada 30s ou manual no **▶**/**Verificar agora**) é enviada ao banco quando o servidor está ligado. Se a **coleta automática do servidor** estiver ativa, o painel só lê o resultado e não duplica amostras.
 - Cada IP mostra uma **faixa das últimas 24h**: verde = online, vermelho = offline, cinza = sem verificação no período.
 - O painel admin tem a aba **Disponibilidade**, com uptime % por IP em 24h/7d/30d e o gráfico do período.
-- O histórico é mantido por **30 dias** (limpeza automática) e aparece no *tooltip* da faixa (uptime + nº de verificações).
+- As amostras cruas são mantidas por **30 dias** (limpeza automática) e aparecem no *tooltip* da faixa (uptime + nº de verificações). O **resumo horário** usado pelo relatório de quedas fica por **400 dias** (~13 meses), configurável em `MONITOR_HOURLY_RETENTION_DAYS`.
 - Sem o servidor ligado o painel **não lê nem grava** dados; use o supervisor para religar.
 
 ### Modo TV e relatório
