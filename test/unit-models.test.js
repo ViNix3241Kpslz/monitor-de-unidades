@@ -68,7 +68,7 @@ test('usuários: admin padrão autentica e o hash antigo vira scrypt', () => {
 
     assert.equal(users.authenticate('admin', 'errada').ok, false);
     assert.equal(users.mustChangeAdminPassword(), true);
-    settings.set('admin_hash', require('../servidor/lib/password').hashPassword('outra-senha'));
+    settings.set('admin_hash', require('../servidor/lib').hashPassword('outra-senha'));
     assert.equal(users.mustChangeAdminPassword(), false);
   } finally { app.close(); }
 });

@@ -54,11 +54,9 @@ test('as páginas principais são servidas', async () => {
 
 test('JS e CSS são servidos', async () => {
   for (const p of [
-    '/app/app.js', '/app/util.js', '/app/ui.js', '/app/styles.css',
-    '/app/outages.js', '/app/spreadsheet.js', '/app/base-panel.js',
-    '/app/check.js', '/app/events.js', '/app/health.js', '/app/server-control.js',
-    '/app/tooltip.js', '/app/unit-editor.js',
-    '/vendor/xlsx.full.min.js',
+    '/app/app.js', '/app/ui.js', '/app/monitor.js', '/app/units.js',
+    '/app/admin.js', '/app/auth.js', '/app/users.js', '/app/base-caieiras.js',
+    '/app/styles.css', '/vendor/xlsx.full.min.js',
   ]) {
     const r = await api.req(p);
     assert.equal(r.status, 200, p);
@@ -71,9 +69,8 @@ test('o painel carrega os módulos novos antes de app.js', async () => {
   const appPos = html.indexOf('app/app.js');
   assert.ok(appPos > 0, 'app.js não referenciado');
   for (const rel of [
-    'app/ui.js', 'app/base-panel.js', 'app/check.js', 'app/events.js',
-    'app/health.js', 'app/outages.js', 'app/server-control.js',
-    'app/spreadsheet.js', 'app/tooltip.js', 'app/unit-editor.js',
+    'app/ui.js', 'app/base-caieiras.js', 'app/auth.js', 'app/users.js',
+    'app/monitor.js', 'app/units.js',
   ]) {
     const pos = html.indexOf(rel);
     assert.ok(pos > 0, `${rel} não referenciado`);

@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net');
-const { probeTcp, probeHost, mapLimit } = require('../servidor/lib/probe');
+const { probeTcp, probeHost, mapLimit } = require('../servidor/lib');
 
 function listen(server) {
   return new Promise(resolve => {

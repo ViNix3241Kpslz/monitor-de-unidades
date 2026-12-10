@@ -32,8 +32,8 @@ A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte 
 - **Migrações versionadas:** `schema_version` aplica cada mudança uma vez e guarda um backup antes de alterar banco com dados.
 - **Chaves estrangeiras:** `checks`, `checks_hourly` e `incidents` usam `ON DELETE CASCADE`; excluir um IP não deixa histórico órfão.
 - **Modo `file://` removido:** o painel é sempre servido pelo servidor; abrir o HTML direto mostra instruções em vez de uma tela sem dados.
-- **`esc()` único:** o escape de HTML ficou em `app/util.js`, usado por painel, admin, TV, relatório e usuários.
-- **Ping testável:** a interpretação da saída virou `servidor/lib/ping-parse.js` (testes de Windows/Linux, português/inglês, 0%/50%/100%). A ficha e a lista do `net user` também saíram para `servidor/lib/net-parse.js`, e o LDIF/LDAP para `servidor/lib/ldap-parse.js`.
+- **`esc()` único:** o escape de HTML ficou em `app/ui.js`, usado por painel, admin, TV, relatório e usuários.
+- **Ping testável:** a interpretação da saída virou `servidor/lib.js` (testes de Windows/Linux, português/inglês, 0%/50%/100%). A ficha e a lista do `net user` e o LDIF/LDAP também estão no mesmo arquivo.
 - **Supervisor portátil:** os controles só aparecem quando o painel está na máquina do servidor; em acesso remoto eles são ocultados.
 - **Body limit** devolve `413` em vez de derrubar a conexão.
 - **JSON inválido** devolve `400` (antes podia virar `500`).

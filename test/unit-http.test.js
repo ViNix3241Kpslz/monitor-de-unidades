@@ -4,11 +4,9 @@ const assert = require('node:assert/strict');
 const { Readable } = require('node:stream');
 const {
   parseCookies, isOriginAllowed, cookieSecure, panelCookieHeader, adminCookieHeader,
-  readJson,
-} = require('../servidor/http/util');
-const { createFailLimiter, createBurstLimiter } = require('../servidor/http/rate-limit');
-const { createSecurity } = require('../servidor/http/security');
-const { createSampler } = require('../servidor/services/sampler');
+  readJson, createFailLimiter, createBurstLimiter, createSecurity,
+} = require('../servidor/http');
+const { createSampler } = require('../servidor/services');
 
 test('parseCookies lê cookies simples e codificados', () => {
   const out = parseCookies('sid=abc; psid=xyz%3D1; vazio=');

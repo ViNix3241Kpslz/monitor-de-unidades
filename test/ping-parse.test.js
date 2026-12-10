@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { parsePingOutput } = require('../servidor/lib/ping-parse');
+const { parsePingOutput } = require('../servidor/lib');
 
 test('interpreta saída do ping do Windows em português', () => {
   const out = [

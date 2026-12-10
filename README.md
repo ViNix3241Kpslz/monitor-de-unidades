@@ -16,7 +16,7 @@ Sistema de monitoramento de unidades. Cada unidade tem **nome, categoria, telefo
 >
 > **Novidade da 3.4:** **busca unificada** por nome, IP (com ou sem pontos), telefone, endereço, rótulo, protocolo e aba, com contador de resultados, destaque do trecho encontrado e atalhos **Ctrl+K** / **/**. Segurança reforçada (escritas autenticadas na rede, CORS restrito, CSP, lista explícita de arquivos, `/api/ping` só para alvos cadastrados, webhook sem SSRF) e pacote pronto para **Docker + CI + testes** (`npm test`).
 >
-> **Novidade da 3.5:** histórico de **7 e 30 dias** agora usa um **resumo por hora** no banco (`checks_hourly`), sem varrer milhões de linhas. O banco ganhou **migrações versionadas** (`schema_version`) e **chaves estrangeiras com exclusão em cascata**; o painel deixou de ter modo `file://`, o `esc()` foi unificado em `app/util.js` e a interpretação do ping virou uma função pura testável (`servidor/lib/ping-parse.js`).
+> **Novidade da 3.5:** histórico de **7 e 30 dias** agora usa um **resumo por hora** no banco (`checks_hourly`), sem varrer milhões de linhas. O banco ganhou **migrações versionadas** (`schema_version`) e **chaves estrangeiras com exclusão em cascata**; o painel deixou de ter modo `file://`, o `esc()` foi unificado em `app/ui.js` e a interpretação do ping virou uma função pura testável (`servidor/lib.js`).
 >
 > **Novidade da 3.6:** o **login do painel passou para o servidor**. As contas e senhas agora ficam na tabela `panel_users` do SQLite, a sessão é um cookie `HttpOnly` (`psid`) e a gestão de usuários exige uma sessão **admin real**. Usuários e hashes antigos do navegador são migrados automaticamente no primeiro login; as senhas antigas continuam valendo e são reforçadas com **scrypt**.
 >
@@ -40,64 +40,29 @@ Projeto Padrão/
 ├── relatorio.html           # Relatório imprimível (PDF)
 ├── app/
 │   ├── styles.css           # Visual (claro/escuro, responsivo)
-│   ├── app.js               # Núcleo do painel: constantes, estado, API, render e eventos
-│   ├── base-panel.js        # Base de Caieiras: aplicar, completar contatos e listar
-│   ├── check.js             # Ping em lotes, progresso e varredura automática
-│   ├── events.js            # Cliques, teclado, busca, modais e atalhos
-│   ├── health.js            # Cartões de saúde, latência e estatísticas do topo
-│   ├── outages.js           # Resumo diário e relatório de quedas (TXT)
-│   ├── server-control.js    # Supervisor local: ligar, desligar e reiniciar
-│   ├── spreadsheet.js       # Importação e exportação de planilhas (Excel/CSV)
-│   ├── tooltip.js           # Tooltip com contatos e IPs ao passar o mouse
-│   ├── ui.js                # Avisos, som, notificações e modais
-│   ├── unit-editor.js       # Modal de unidade, edição de IPs e exclusões
-│   ├── util.js              # Escape, fetch com prazo e classificação de IP público
-│   ├── auth.js              # Login do painel (UI) e regras de acesso; valida no servidor
-│   ├── auth.css             # Tela de login, menu do usuário e modo leitura
-│   ├── users.js             # Gerenciador de usuários (somente Admin)
-│   ├── users.css            # Visual do gerenciador de usuários
+│   ├── ui.js                # Escape, fetch com prazo, IP público, avisos, modais e tooltip
 │   ├── base-caieiras.js     # Dados das 93 unidades (sem contatos na versão pública)
+│   ├── units.js             # Planilhas (Excel/CSV), base inicial e editor de unidade/IPs
+│   ├── monitor.js           # Quedas, supervisor, saúde, verificação, eventos, relatório e TV
+│   ├── auth.js              # Login do painel (UI) e regras de acesso; valida no servidor
+│   ├── users.js             # Gerenciador de usuários (somente Admin)
+│   ├── app.js               # Núcleo do painel: constantes, estado, API e render
+│   ├── admin.js             # Lógica do painel administrativo
+│   ├── auth.css             # Tela de login, menu do usuário e modo leitura
+│   ├── users.css            # Visual do gerenciador de usuários
 │   ├── admin.css            # Visual do painel administrativo
-│   └── admin.js             # Lógica do painel administrativo
+│   ├── report.css           # Visual do relatório imprimível
+│   └── tv.css               # Visual do modo TV
 ├── servidor/
 │   ├── servidor.js          # Bootstrap: abre o banco, monta modelos/serviços e sobe o HTTP
-│   ├── config.js            # Variáveis de ambiente, caminhos e limites
-│   ├── db/
-│   │   ├── schema.js        # Esquema base do SQLite
-│   │   ├── migrations.js    # Migrações versionadas e migração do modelo antigo
-│   │   └── index.js         # Abertura/recuperação, retenção e limpeza do histórico
-│   ├── models/
-│   │   ├── index.js         # Montagem dos modelos
-│   │   ├── units.js         # Unidades, IPs, importação e base inicial
-│   │   ├── users.js         # Usuários do painel e hashes de senha
-│   │   ├── categories.js    # Abas do painel
-│   │   ├── checks.js        # Amostras, incidentes e estado do coletor
-│   │   ├── settings.js      # Configurações chave/valor
-│   │   ├── audit.js         # Trilha de auditoria
-│   │   └── install.js       # Primeiro uso e sementes
-│   ├── services/
-│   │   ├── reports/
-│   │   │   ├── index.js     # Composição dos relatórios
-│   │   │   ├── daily.js     # Resumo do dia e da semana
-│   │   │   ├── outage.js    # Quedas por unidade/bloco + disponibilidade
-│   │   │   ├── incidents.js # Incidentes recentes
-│   │   │   └── history.js   # Histórico agregado por IP
-│   │   ├── alerts.js        # Webhooks e resumo diário
-│   │   ├── sampler.js       # Coletor periódico
-│   │   └── domain.js        # Active Directory (LDAP ou net user)
-│   ├── http/
-│   │   ├── app.js           # Composição da API e do servidor HTTP
-│   │   ├── router.js        # Roteador mínimo
-│   │   ├── sessions.js      # Sessões do admin e do painel
-│   │   ├── security.js      # CSRF, token do add-in e autorização de gravação
-│   │   ├── rate-limit.js    # Limites por IP
-│   │   ├── util.js          # JSON, cookies e leitura de corpo
-│   │   ├── static.js        # Arquivos estáticos permitidos
-│   │   └── routes/          # Rotas por domínio (status, units, reports, auth, admin…)
-│   ├── lib/                 # Funções puras (ping, LDAP, net, tempo, validação, senha, probe)
+│   ├── lib.js               # Configuração, funções puras e utilitários (ping, LDAP, net, tempo, senha)
+│   ├── db.js                # Esquema, migrações, abertura/recuperação, retenção e limpeza
+│   ├── models.js            # Unidades, IPs, usuários, abas, configurações, auditoria e checks
+│   ├── services.js          # Relatórios, alertas/webhook, coletor e domínio (LDAP ou net user)
+│   ├── http.js              # Utilidades HTTP, limites, roteador, sessões, segurança e estáticos
+│   ├── routes.js            # Rotas da API (status, units, reports, auth, admin…)
 │   ├── supervisor.js        # Controle em 8788 (ligar/desligar/reiniciar + log)
-│   ├── seed-caieiras.js     # Grava a base de Caieiras no banco
-│   ├── resetar-senha.js     # Gera senha temporária do admin (respeita MONITOR_DB)
+│   ├── manutencao.js        # Reset da senha do admin e seed da base de Caieiras
 │   ├── node.exe             # Runtime portátil (não precisa instalar Node)
 │   ├── iniciar.bat          # Atalho para subir o servidor
 │   └── banco.db             # Banco de dados (um único arquivo, com a base inicial)
@@ -276,7 +241,7 @@ No topo aparece o selo **💾 Banco conectado**. Se o servidor estiver parado, o
 Para regravar a base de Caieiras no banco (com o servidor desligado), rode:
 
 ```bat
-servidor\node.exe servidor\seed-caieiras.js
+servidor\node.exe servidor\manutencao.js seed
 ```
 
 O script cria um backup automático `banco.db.bak-AAAAMMDD-HHMMSS`, substitui as unidades pela base de **93 unidades sem IP** e preserva as demais configurações do banco. Depois, cadastre os IPs em **Unidades e IPs** no painel principal (Admin) ou no `admin.html`.
@@ -293,7 +258,7 @@ Os mesmos comandos estão em `npm test`, `npm run test:unit` e `npm run check`.
 
 A suíte não usa dependências e cobre status/páginas, arquivos internos e path traversal, escrita sem sessão, CORS/CSRF, login/cookie, **login e usuários do painel no servidor**, **token do add-in**, **parsers LDIF/LDAP e `net user`**, **relatório de quedas por unidade**, limite de corpo, CRUD de unidades/IPs, importação, histórico/incidentes, resumo horário de 30 dias, rotas do admin e a interpretação do ping (Windows/Linux, 0%/50%/100% de perda).
 
-Além da integração, os testes `unit-*` exercitam diretamente os modelos e funções puras: validação de IPs, datas/durações, hashes de senha, limites por IP, cookies/CORS, probe TCP, coletor, ciclo de incidentes, relatórios, importação e migrações — tudo com banco SQLite em memória e sem abrir porta de rede. Os módulos do painel (`outages.js`, `spreadsheet.js`, `base-panel.js`, `check.js`, `unit-editor.js` e `util.js`) também são testados no Node com dependências simuladas, sem navegador. A interface (`ui.js`) e o controle do servidor (`server-control.js`) são exercitados nos testes de integração e no navegador. A ordem dos scripts no `index.html` é verificada por teste de integração, porque as factories são montadas antes do `app.js`.
+Além da integração, os testes `unit-*` exercitam diretamente os modelos e funções puras: validação de IPs, datas/durações, hashes de senha, limites por IP, cookies/CORS, probe TCP, coletor, ciclo de incidentes, relatórios, importação e migrações — tudo com banco SQLite em memória e sem abrir porta de rede. Os módulos do painel (`ui.js`, `units.js` e `monitor.js`) também são testados no Node com dependências simuladas, sem navegador. A interface e o controle do servidor são exercitados nos testes de integração e no navegador. A ordem dos scripts no `index.html` é verificada por teste de integração, porque as factories são montadas antes do `app.js`.
 
 ### Docker (servidor Linux/rede)
 

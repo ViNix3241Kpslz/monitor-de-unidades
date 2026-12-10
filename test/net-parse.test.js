@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { foldText, parseNetUser, parseNetUserList } = require('../servidor/lib/net-parse');
+const { foldText, parseNetUser, parseNetUserList } = require('../servidor/lib');
 
 test('lê a ficha do usuário em português', () => {
   const text = [

@@ -8,28 +8,21 @@
 
    Este arquivo é o ponto de composição: abre o banco, monta os modelos e
    serviços e sobe o servidor HTTP. A lógica fica em:
-     db/        esquema, migrações e manutenção do banco
-     models/    unidades, usuários, abas, configurações, auditoria e checks
-     services/  relatórios, alertas, coletor e domínio
-     http/      sessões, segurança, rotas e servidor
+     db.js      esquema, migrações e manutenção do banco
+     models.js  unidades, usuários, abas, configurações, auditoria e checks
+     services.js relatórios, alertas, coletor e domínio
+     http.js    sessões, segurança e servidor HTTP
+     routes.js  rotas da API
    ========================================================================= */
 'use strict';
 
 const { execFile } = require('child_process');
-const config = require('./config');
-const { configureJsonLogs } = require('./lib/log');
+const config = require('./lib');
+const { configureJsonLogs } = config;
 const { openDatabaseSafe, pruneChecks, removeOrphanHistory } = require('./db');
-const { createStore } = require('./models');
-const { initializeStore } = require('./models/install');
-const { createReports } = require('./services/reports');
-const { createAlerts } = require('./services/alerts');
-const { createChecksModel } = require('./models/checks');
-const { createSampler } = require('./services/sampler');
-const { createDomainService } = require('./services/domain');
-const { createSessionStore } = require('./http/sessions');
-const { createSecurity } = require('./http/security');
-const { createLimits } = require('./http/limits');
-const { createHttpServer } = require('./http/app');
+const { createStore, initializeStore, createChecksModel } = require('./models');
+const { createReports, createAlerts, createSampler, createDomainService } = require('./services');
+const { createSessionStore, createSecurity, createLimits, createHttpServer } = require('./http');
 
 /* Logs em JSON para Docker/coleta externa. Sem a variável, o formato
    legível continua igual. */

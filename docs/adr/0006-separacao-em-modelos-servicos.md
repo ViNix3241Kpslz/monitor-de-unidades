@@ -1,5 +1,7 @@
 # ADR 0006 — Separação em modelos, serviços e rotas
 
+> **Nota (ADR 0008):** as camadas descritas aqui continuam valendo, mas cada uma foi consolidada em um único arquivo (`db.js`, `models.js`, `services.js`, `http.js`, `routes.js`). Os caminhos de pasta citados abaixo são históricos.
+
 - **Status:** aceito
 - **Data:** 2026-12-09
 

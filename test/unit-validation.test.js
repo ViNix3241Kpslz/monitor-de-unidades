@@ -2,14 +2,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { validTarget, cleanText, validateUnitIp } = require('../servidor/lib/validation');
-const { parseReportDay, fmtDur, startOfDay, startOfWeek, dateKeyLocal } = require('../servidor/lib/time');
-const { categorySlug } = require('../servidor/models/categories');
-const { validWebhookUrl } = require('../servidor/services/alerts');
+const { validTarget, cleanText, validateUnitIp } = require('../servidor/lib');
+const { parseReportDay, fmtDur, startOfDay, startOfWeek, dateKeyLocal } = require('../servidor/lib');
+const { categorySlug } = require('../servidor/models');
+const { validWebhookUrl } = require('../servidor/services');
 const {
   hashPassword, verifyPassword, hashPanelPassword, checkPanelPassword,
-} = require('../servidor/lib/password');
-const { mapLimit } = require('../servidor/lib/probe');
+} = require('../servidor/lib');
+const { mapLimit } = require('../servidor/lib');
 
 test('validTarget aceita IPv4/host e recusa faixas inválidas', () => {
   assert.equal(validTarget('10.0.0.1'), true);

@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { escapeFilter, parseLdif, userFromEntry, usersFromLdif, isDisabled } = require('../servidor/lib/ldap-parse');
+const { escapeFilter, parseLdif, userFromEntry, usersFromLdif, isDisabled } = require('../servidor/lib');
 
 test('escapa caracteres especiais do filtro LDAP', () => {
   assert.equal(escapeFilter('a*b(c)\\d'), 'a\\2ab\\28c\\29\\5cd');

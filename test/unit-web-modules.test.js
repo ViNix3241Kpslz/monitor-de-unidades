@@ -7,12 +7,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 global.window = global.window || {};
-require('../app/util.js');
-require('../app/outages.js');
-require('../app/spreadsheet.js');
-require('../app/base-panel.js');
-require('../app/check.js');
-require('../app/unit-editor.js');
+require('../app/ui.js');
+require('../app/monitor.js');
+require('../app/units.js');
 
 const outages = window.MonitorOutages.create({
   state: {},

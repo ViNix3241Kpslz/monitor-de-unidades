@@ -1,13 +1,10 @@
 'use strict';
 /* Apoio aos testes unitários: banco em memória + modelos/serviços reais. */
 
-const config = require('../servidor/config');
+const config = require('../servidor/lib');
 const { openDatabase } = require('../servidor/db');
-const { createStore } = require('../servidor/models');
-const { initializeStore } = require('../servidor/models/install');
-const { createReports } = require('../servidor/services/reports');
-const { createAlerts } = require('../servidor/services/alerts');
-const { createChecksModel } = require('../servidor/models/checks');
+const { createStore, initializeStore, createChecksModel } = require('../servidor/models');
+const { createReports, createAlerts } = require('../servidor/services');
 
 const silentLogger = { log() {}, warn() {}, error() {}, info() {}, debug() {} };
 

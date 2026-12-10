@@ -1,5 +1,7 @@
 # ADR 0007 — Módulos do painel e remoção de código morto
 
+> **Nota (ADR 0008):** os módulos citados abaixo foram consolidados em `ui.js`, `units.js`, `monitor.js` e `base-caieiras.js`; as factories e os contratos permanecem. Os nomes de arquivo citados são históricos.
+
 - **Status:** aceito
 - **Data:** 2026-12-09
 

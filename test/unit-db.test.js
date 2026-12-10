@@ -1,8 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { openDatabase, openDatabaseSafe, removeOrphanHistory } = require('../servidor/db');
-const { runMigrations } = require('../servidor/db/migrations');
+const { openDatabase, openDatabaseSafe, removeOrphanHistory, runMigrations } = require('../servidor/db');
 const { silentLogger } = require('./unit-helpers');
 
 test('banco em memória aplica o esquema e todas as migrações', () => {
