@@ -64,8 +64,8 @@ A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte 
 ## O que ainda merece evolução
 
 1. **HTTPS obrigatório** quando o painel sair do loopback (use proxy reverso e `MONITOR_SECURE_COOKIES=1`).
-2. **Modularização completa** de `servidor.js` e `app.js` em rotas/serviços/repositórios — o parser de ping, o parser LDAP, a leitura do `net user` e o `esc()` já foram extraídos e testados.
+2. **Modularização contínua** de `servidor.js` e dos módulos do painel — o parser de ping, o parser LDAP, a leitura do `net user` e o `esc()` já foram extraídos e testados; os arquivos grandes foram divididos para respeitar o teto de 500 linhas.
 3. **Prazo de guarda da auditoria** (LGPD) e backup fora do servidor.
-4. **ESLint/Prettier** — a checagem segue `node --check` + `node --test`; há `.editorconfig` e os ADRs em `docs/adr/`, mas não há linter/formatter externo (decisão de não adicionar npm).
+4. **ESLint/Prettier** — a checagem segue `node --check` + `node --test`; há `.editorconfig` e as decisões em `docs/decisoes.md`, mas não há linter/formatter externo (decisão de não adicionar npm).
 
 > O add-in do Excel continua funcionando localmente sem token. Em Docker/servidor central, defina `MONITOR_ADDIN_TOKEN` no servidor principal e no proxy do add-in (`office-addin/servir.js` injeta o `Bearer`).

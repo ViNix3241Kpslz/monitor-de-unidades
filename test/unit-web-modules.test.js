@@ -8,8 +8,11 @@ const assert = require('node:assert/strict');
 
 global.window = global.window || {};
 require('../app/ui.js');
-require('../app/monitor.js');
+require('../app/monitor-outages.js');
+require('../app/monitor-health.js');
 require('../app/units.js');
+require('../app/units-export.js');
+require('../app/units-ui.js');
 
 const outages = window.MonitorOutages.create({
   state: {},

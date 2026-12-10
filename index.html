@@ -7,7 +7,9 @@
   <meta name="description" content="Sistema de monitoramento de unidades com vários IPs por unidade, importação de planilha Excel e ping nativo TCP + ICMP + SMTP.">
   <link rel="icon" href="app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="app/styles.css">
+  <link rel="stylesheet" href="app/styles-extra.css">
   <link rel="stylesheet" href="app/auth.css">
+  <link rel="stylesheet" href="app/auth-extra.css">
   <link rel="stylesheet" href="app/users.css">
 </head>
 <body>
@@ -215,26 +217,14 @@
           <button class="link-btn" id="btnChangeFile" type="button">↺ Escolher outro arquivo</button>
           <div class="import-target">
             <label>Unidade de destino (quando a planilha não informar)
-              <select id="importTarget">
-                <option value="">Detectar pela planilha / nome</option>
-                <option value="ubs">UBS</option>
-                <option value="escolas">Escolas</option>
-                <option value="social">Social</option>
-                <option value="sistemas">Sistemas</option>
-              </select>
+              <select id="importTarget"><option value="">Detectar pela planilha / nome</option><option value="ubs">UBS</option><option value="escolas">Escolas</option><option value="social">Social</option><option value="sistemas">Sistemas</option></select>
             </label>
           </div>
           <div class="preview-wrap">
             <div class="preview-title">Revisar antes de importar <span id="previewCount"></span></div>
             <div class="apply-all">
               <label for="applyAllCat">Aplicar a todos:</label>
-              <select id="applyAllCat">
-                <option value="">— escolha —</option>
-                <option value="ubs">UBS</option>
-                <option value="escolas">Escolas</option>
-                <option value="social">Social</option>
-                <option value="sistemas">Sistemas</option>
-              </select>
+              <select id="applyAllCat"><option value="">— escolha —</option><option value="ubs">UBS</option><option value="escolas">Escolas</option><option value="social">Social</option><option value="sistemas">Sistemas</option></select>
               <small>Você pode ajustar <b>unidade, nome, IP, porta e observação</b> de cada linha antes de importar (ou remover a linha com ✕).</small>
               <button class="link-btn" id="btnRestoreRows" type="button" hidden>↺ Restaurar removidas</button>
             </div>
@@ -263,12 +253,7 @@
         <label class="field">Nome da unidade <input type="text" id="fldName" placeholder="Ex.: UBS Centro" autocomplete="off"></label>
         <div class="field-row">
           <label class="field">Categoria
-            <select id="fldCategory">
-              <option value="ubs">UBS</option>
-              <option value="escolas">Escolas</option>
-              <option value="social">Social</option>
-              <option value="sistemas">Sistemas</option>
-            </select>
+            <select id="fldCategory"><option value="ubs">UBS</option><option value="escolas">Escolas</option><option value="social">Social</option><option value="sistemas">Sistemas</option></select>
           </label>
           <label class="field">Telefone da unidade <input type="tel" id="fldPhone" placeholder="Ex.: (11) 99999-0000" autocomplete="off"></label>
         </div>
@@ -430,16 +415,7 @@
         <div class="outage-filters">
           <div class="control-group">
             <label for="selOutagePeriod">Período</label>
-            <select id="selOutagePeriod">
-              <option value="0" selected>Todo o período (até agora)</option>
-              <option value="1">Últimas 24 horas</option>
-              <option value="7">Últimos 7 dias</option>
-              <option value="30">Últimos 30 dias</option>
-              <option value="90">Últimos 3 meses</option>
-              <option value="180">Últimos 6 meses</option>
-              <option value="365">Últimos 12 meses</option>
-              <option value="custom">Escolher datas (de / até)…</option>
-            </select>
+            <select id="selOutagePeriod"><option value="0" selected>Todo o período (até agora)</option><option value="1">Últimas 24 horas</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 3 meses</option><option value="180">Últimos 6 meses</option><option value="365">Últimos 12 meses</option><option value="custom">Escolher datas (de / até)…</option></select>
           </div>
           <div class="outage-dates" id="outageDates" hidden>
             <div class="control-group">
@@ -506,9 +482,18 @@
   <script src="app/ui.js"></script>
   <script src="app/base-caieiras.js"></script>
   <script src="app/auth.js"></script>
+  <script src="app/auth-login.js"></script>
   <script src="app/users.js"></script>
-  <script src="app/monitor.js"></script>
+  <script src="app/users-view.js"></script>
+  <script src="app/users-domain.js"></script>
+  <script src="app/monitor-outages.js"></script>
+  <script src="app/monitor-health.js"></script>
+  <script src="app/monitor-events.js"></script>
   <script src="app/units.js"></script>
+  <script src="app/units-export.js"></script>
+  <script src="app/units-ui.js"></script>
+  <script src="app/app-view.js"></script>
+  <script src="app/app-data.js"></script>
   <script src="app/app.js"></script>
 </body>
 </html>
