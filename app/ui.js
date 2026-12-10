@@ -1,7 +1,7 @@
 /* ===== app/util.js ===== */
 /* ============================================================
    Utilitários compartilhados pelas telas do painel.
-   Carregado antes de auth/users/app/admin/tv/report.
+   Carregado antes de auth/users/app/admin/report.
    ============================================================ */
 (() => {
   'use strict';

@@ -74,7 +74,7 @@ const MIME = {
 };
 
 const STATIC_FILES = new Set([
-  '/index.html', '/admin.html', '/tv.html', '/relatorio.html',
+  '/index.html', '/admin.html', '/relatorio.html',
 ]);
 const STATIC_DIRS = ['/app/', '/vendor/'];
 

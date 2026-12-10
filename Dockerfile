@@ -23,7 +23,7 @@ COPY package.json ./
 COPY servidor ./servidor
 COPY app ./app
 COPY vendor ./vendor
-COPY index.html admin.html tv.html relatorio.html ./
+COPY index.html admin.html relatorio.html ./
 
 RUN mkdir -p /data && chown -R node:node /app /data /tmp
 

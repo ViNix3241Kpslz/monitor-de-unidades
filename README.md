@@ -8,7 +8,7 @@ Sistema de monitoramento de unidades. Cada unidade tem **nome, categoria, telefo
 >
 > **Versão da interface:** **UI 3.9**. Se o cabeçalho/rodapé não mostrar **UI 3.9**, você está abrindo uma pasta antiga — use a pasta/arquivo novo.
 >
-> **Novidades da 3.0:** o modelo passou a ser **unidade → vários IPs**. As 93 unidades de Caieiras continuam cadastradas mesmo **sem IP**, e o perfil Admin pode incluir, editar e exportar os IPs de cada unidade. O ping nativo, o modo TV, o relatório e o add-in do Excel continuam funcionando.
+> **Novidades da 3.0:** o modelo passou a ser **unidade → vários IPs**. As 93 unidades de Caieiras continuam cadastradas mesmo **sem IP**, e o perfil Admin pode incluir, editar e exportar os IPs de cada unidade. O ping nativo, o relatório e o add-in do Excel continuam funcionando.
 >
 > **Novidade da 3.1:** cada IP agora tem **protocolo de verificação** — **Automático**, **TCP**, **ICMP** ou **SMTP**. Use SMTP para monitorar servidores de e-mail (portas 25, 587 ou 465) sem enviar mensagem. O protocolo aparece no card, no admin e na exportação.
 >
@@ -36,7 +36,6 @@ Sistema de monitoramento de unidades. Cada unidade tem **nome, categoria, telefo
 Projeto Padrão/
 ├── index.html               # Painel principal
 ├── admin.html               # Painel administrativo (banco de dados)
-├── tv.html                  # Modo TV (painel de parede)
 ├── relatorio.html           # Relatório imprimível (PDF)
 ├── app/
 │   ├── styles.css           # Visual (claro/escuro, responsivo)
@@ -49,7 +48,6 @@ Projeto Padrão/
 │   ├── monitor-outages.js   # Quedas, resumo diário e relatório TXT
 │   ├── monitor-health.js    # Saúde, gráfico de latência e verificação
 │   ├── monitor-events.js    # Supervisor, eventos, busca e atalhos
-│   ├── monitor-tv.js        # Modo TV
 │   ├── auth.js              # Sessão do painel, API e menu do usuário
 │   ├── auth-login.js        # Tela de login e bloqueio rápido
 │   ├── users.js             # Gerenciador de usuários (núcleo)
@@ -65,8 +63,7 @@ Projeto Padrão/
 │   ├── auth-extra.css       # Menu do usuário, modo leitura e complementos
 │   ├── users.css            # Visual do gerenciador de usuários
 │   ├── admin.css            # Visual do painel administrativo
-│   ├── report.css           # Visual do relatório imprimível
-│   └── tv.css               # Visual do modo TV
+│   └── report.css           # Visual do relatório imprimível
 ├── servidor/
 │   ├── servidor.js          # Bootstrap: abre o banco, monta modelos/serviços e sobe o HTTP
 │   ├── lib.js               # Configuração, tempo, validação e senhas
@@ -277,6 +274,9 @@ node scripts/check.js                                  # sintaxe de todos os JS 
 
 Os mesmos comandos estão em `npm test`, `npm run test:unit` e `npm run check`.
 
+O `npm run check` também aplica o teto de **500 linhas** (ADR 0009) e avisa se algum
+arquivo de `app/` ficar sem referência — útil para não deixar código morto para trás.
+
 A suíte não usa dependências e cobre status/páginas, arquivos internos e path traversal, escrita sem sessão, CORS/CSRF, login/cookie, **login e usuários do painel no servidor**, **token do add-in**, **parsers LDIF/LDAP e `net user`**, **relatório de quedas por unidade**, limite de corpo, CRUD de unidades/IPs, importação, histórico/incidentes, resumo horário de 30 dias, rotas do admin e a interpretação do ping (Windows/Linux, 0%/50%/100% de perda).
 
 Além da integração, os testes `unit-*` exercitam diretamente os modelos e funções puras: validação de IPs, datas/durações, hashes de senha, limites por IP, cookies/CORS, probe TCP, coletor, ciclo de incidentes, relatórios, importação e migrações — tudo com banco SQLite em memória e sem abrir porta de rede. Os módulos do painel (`ui.js`, `units*.js` e `monitor-*.js`) também são testados no Node com dependências simuladas, sem navegador. A interface e o controle do servidor são exercitados nos testes de integração e no navegador. A ordem dos scripts no `index.html` é verificada por teste de integração, porque as factories são montadas antes do `app.js`.
@@ -336,10 +336,9 @@ O banco é **um único arquivo**: `servidor/banco.db`. A pasta pode ser copiada 
 - As amostras cruas são mantidas por **30 dias** (limpeza automática) e aparecem no *tooltip* da faixa (uptime + nº de verificações). O **resumo horário** usado pelo relatório de quedas fica por **400 dias** (~13 meses), configurável em `MONITOR_HOURLY_RETENTION_DAYS`.
 - Sem o servidor ligado o painel **não lê nem grava** dados; use o supervisor para religar.
 
-### Modo TV e relatório
-- **Modo TV** (`tv.html`): painel de parede em tela cheia, fundo escuro, relógio grande e um cartão por IP com status, latência, uptime 24h e a faixa de histórico. Atualiza a cada **10s**; tecla **F** (ou o botão ⛶) entra em tela cheia.
+### Relatório
 - **Relatório** (`relatorio.html`): documento pronto para impressão/PDF com resumo (unidades, IPs, online agora, uptime 24h e 7 dias, quedas do dia/semana, tempo fora do ar), tabela de IPs e lista de incidentes dos últimos 7 dias. Botão **Imprimir / Salvar PDF** usa o layout A4.
-- Os dois ficam linkados no topo do painel administrativo (**Modo TV** e **Relatório**).
+- O relatório fica linkado no topo do painel administrativo (**Relatório**).
 
 > **Histórico por IP:** no modo **Mesclar**, o histórico acompanha o IP (mesmo id) quando a planilha atualiza a porta/rótulo. No modo **Substituir os IPs das categorias**, os IPs daquelas categorias são recriados e o histórico antigo deles é limpo.
 

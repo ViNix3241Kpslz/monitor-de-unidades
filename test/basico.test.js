@@ -45,10 +45,17 @@ test('/api/status não expõe caminho do banco, host nem runtime', async () => {
 });
 
 test('as páginas principais são servidas', async () => {
-  for (const p of ['/admin.html', '/tv.html', '/relatorio.html']) {
+  for (const p of ['/admin.html', '/relatorio.html']) {
     const r = await api.req(p);
     assert.equal(r.status, 200, p);
     assert.match(r.headers.get('content-type') || '', /text\/html/, p);
+  }
+});
+
+test('o modo TV removido não é servido', async () => {
+  for (const p of ['/tv.html', '/app/monitor-tv.js', '/app/tv.css']) {
+    const r = await api.req(p);
+    assert.equal(r.status, 404, p);
   }
 });
 
@@ -56,7 +63,7 @@ test('JS e CSS são servidos', async () => {
   for (const p of [
     '/app/app.js', '/app/app-view.js', '/app/app-data.js', '/app/ui.js',
     '/app/monitor-outages.js', '/app/monitor-health.js', '/app/monitor-events.js',
-    '/app/monitor-tv.js', '/app/units.js', '/app/units-export.js', '/app/units-ui.js',
+    '/app/units.js', '/app/units-export.js', '/app/units-ui.js',
     '/app/admin.js', '/app/admin-units.js', '/app/admin-meta.js',
     '/app/auth.js', '/app/auth-login.js', '/app/users.js', '/app/users-view.js',
     '/app/users-domain.js', '/app/base-caieiras.js',

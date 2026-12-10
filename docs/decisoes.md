@@ -227,8 +227,8 @@ Estrutura resultante:
 | Área | Arquivos |
 |---|---|
 | Servidor | `lib.js` + `lib-net.js`; `db.js` + `db-migrations.js`; `models.js` + `models-units.js` + `models-users.js`; `services.js` + `reports.js`; `http.js` + `http-core.js`; `routes.js` + `routes-admin.js`; `servidor.js`; `supervisor.js`; `manutencao.js` |
-| Painel | `ui.js`; `base-caieiras.js`; `auth.js` + `auth-login.js`; `users.js` + `users-view.js` + `users-domain.js`; `monitor-outages.js` + `monitor-health.js` + `monitor-events.js` + `monitor-tv.js`; `units.js` + `units-export.js` + `units-ui.js`; `app.js` + `app-view.js` + `app-data.js`; `admin.js` + `admin-units.js` + `admin-meta.js` |
-| CSS | `styles.css` + `styles-extra.css`; `auth.css` + `auth-extra.css`; `admin.css`, `users.css`, `report.css`, `tv.css` |
+| Painel | `ui.js`; `base-caieiras.js`; `auth.js` + `auth-login.js`; `users.js` + `users-view.js` + `users-domain.js`; `monitor-outages.js` + `monitor-health.js` + `monitor-events.js`; `units.js` + `units-export.js` + `units-ui.js`; `app.js` + `app-view.js` + `app-data.js`; `admin.js` + `admin-units.js` + `admin-meta.js` |
+| CSS | `styles.css` + `styles-extra.css`; `auth.css` + `auth-extra.css`; `admin.css`, `users.css`, `report.css` |
 | Add-in | `taskpane.js` + `taskpane-actions.js` |
 
 ### Consequências
@@ -239,3 +239,34 @@ Estrutura resultante:
   e cabe em uma revisão.
 - Testes de integração e unitários, `scripts/check.js` e a validação no navegador
   garantem que os reexports e as factories continuam com o mesmo contrato.
+
+## 0010 — Remoção do modo TV e dos últimos resíduos
+
+- **Status:** aceito
+- **Data:** 2026-12-10
+
+### Contexto
+O modo TV (`tv.html`) era uma tela separada, mantida por três arquivos
+(`tv.html`, `app/monitor-tv.js` e `app/tv.css`). O uso foi descontinuado e a tela
+passou a ser código morto: não havia link no painel principal e o recurso duplicava
+consultas e estilos já usados pelo painel e pelo relatório.
+
+### Decisão
+Remover o modo TV por completo:
+
+- excluir `tv.html`, `app/monitor-tv.js` e `app/tv.css`;
+- retirar o link **Modo TV** do `admin.html`;
+- retirar `tv.html` da lista de páginas estáticas de `servidor/http.js` e do
+  `COPY` do Dockerfile;
+- retirar as referências do README, `SEGURANCA.md`, testes e documentação.
+
+Na mesma revisão, remover resíduos de código morto: a lista `ROUTE_MODULES`
+(exportada e nunca consumida) e as variáveis CSS `--panel-2` e `--brand-2`
+(declaradas nos dois temas e sem nenhum `var()`).
+
+### Consequências
+- Menos três arquivos no pacote e nenhuma rota órfã para `/tv.html` (responde 404).
+- O painel administrativo mantém o link do relatório e o restante do menu intacto.
+- Nenhuma rota de API foi removida: as consultas usadas pela TV continuam em uso
+  pelo painel e pelo relatório.
+- A suíte de testes segue cobrindo a lista explícita de arquivos servidos.

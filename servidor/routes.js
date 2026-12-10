@@ -394,19 +394,8 @@ function registerRoutes(router, ctx) {
   registerAdmin(router, ctx);
 }
 
-const ROUTE_MODULES = [
-  { register: registerStatus },
-  { register: registerPing },
-  { register: registerDomain },
-  { register: registerUnits },
-  { register: registerReports },
-  { register: registerAuth },
-  { register: registerAdmin },
-];
-
 module.exports = {
   registerRoutes,
-  ROUTE_MODULES,
   registerStatus,
   registerPing,
   registerDomain,
