@@ -51,6 +51,10 @@ let base = [];
 try { base = require('../public/app/base-caieiras.js'); } catch (_) { /* opcional */ }
 initializeStore(store, { base, logger: console });
 
+if (store.users.mustChangeAdminPassword()) {
+  console.warn('[seguranca] Senha de fábrica do admin ativa. O primeiro login exigirá a troca antes de liberar o painel.');
+}
+
 /* Retenção do histórico: amostras cruas por 30 dias; resumo horário por
    400 dias, o que permite relatórios de quedas de até ~13 meses. */
 pruneChecks(db, {
@@ -74,6 +78,7 @@ const alerts = createAlerts({
   audit: store.audit,
   dailyReport: reports.dailyReport,
   allowPrivate: config.ALLOW_PRIVATE_WEBHOOKS,
+  smtp: config.SMTP,
   logger: console,
 });
 const checks = createChecksModel(db, {

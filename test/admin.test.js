@@ -24,9 +24,12 @@ test('rotas do admin exigem sessão', async () => {
 });
 
 test('login e visão geral', async () => {
-  await api.loginOk();
+  const login = await api.login('admin123');
+  assert.equal(login.status, 200);
+  assert.equal(login.data.mustChangePassword, true);
   const s = await api.req('/api/admin/session');
   assert.equal(s.data.authenticated, true);
+  assert.equal(s.data.mustChangePassword, true);
 
   const r = await api.req('/api/admin/overview');
   assert.equal(r.status, 200);

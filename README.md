@@ -8,8 +8,22 @@ Sistema interno de monitoramento das unidades da rede municipal: cadastro de
 unidades e IPs, verificação TCP/ICMP/SMTP, histórico de disponibilidade,
 incidentes, alertas por webhook, relatório de quedas e add-in do Excel.
 
-**Versão:** 3.11.1 · **Node:** 24+ · **Banco:** SQLite embutido · **Dependências
+**Versão:** 3.12.0 · **Node:** 24+ · **Banco:** SQLite embutido · **Dependências
 de runtime:** nenhuma.
+
+## Novidades da 3.12
+
+- **Primeiro acesso seguro:** a senha de fábrica do admin só abre a tela de
+  troca; leitura e escrita do painel ficam bloqueadas até definir uma senha
+  própria. Vale para o painel e para o `admin.html`.
+- **Segredos de produção:** `npm run segredos` gera `MONITOR_ADDIN_TOKEN` e
+  `MONITOR_METRICS_TOKEN` no `.env` (fora do Git).
+- **Alertas por e-mail (SMTP):** `MONITOR_SMTP_*` envia queda/retorno e resumo
+  diário sem dependência externa; há botão **Testar e-mail** no admin.
+- **Vigia e backup externos:** `npm run vigia` e `npm run backup:externo`
+  rodam em outra máquina, com alerta por webhook e verificação SHA-256.
+- **HTTPS pronto:** `docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`
+  sobe o Caddy com certificado automático.
 
 ## Novidades da 3.11
 

@@ -37,6 +37,9 @@ office-addin/*.pfx
 # Token local do supervisor (gerado em runtime)
 servidor/supervisor.token
 
+# Estado do vigia externo (gerado em runtime)
+monitor-externo.estado.json
+
 # Ambiente e sistema
 .env
 .env.*

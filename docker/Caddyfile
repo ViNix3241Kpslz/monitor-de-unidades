@@ -1,0 +1,14 @@
+# HTTPS automático na frente do monitor.
+# Domínio público: Caddy emite e renova o certificado Let's Encrypt sozinho.
+# Domínio interno: acrescente "tls internal" na primeira linha do bloco.
+{$MONITOR_DOMAIN:localhost} {
+	encode zstd gzip
+
+	reverse_proxy monitor:8787
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}

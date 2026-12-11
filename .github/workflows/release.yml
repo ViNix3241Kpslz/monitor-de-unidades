@@ -42,13 +42,11 @@ jobs:
           set -e
           VERSION="${{ steps.ver.outputs.version }}"
           mkdir -p dist/monitor
-          cp -r servidor public docs docker office-addin dist/monitor/
+          cp -r servidor public docs docker scripts office-addin dist/monitor/
           cp package.json package-lock.json \
              README.md CHANGELOG.md SEGURANCA.md DEPLOY-DOCKER.md CONTRIBUTING.md LICENSE \
              .env.example .dockerignore .editorconfig .gitignore \
-             Dockerfile docker-compose.yml dist/monitor/
-          mkdir -p dist/monitor/scripts/windows
-          cp scripts/windows/*.bat dist/monitor/scripts/windows/
+             Dockerfile docker-compose.yml docker-compose.https.yml dist/monitor/
           rm -rf dist/monitor/office-addin/certs dist/monitor/backups
           curl -fsSL -o dist/monitor/servidor/node.exe https://nodejs.org/dist/latest-v24.x/win-x64/node.exe
           cd dist

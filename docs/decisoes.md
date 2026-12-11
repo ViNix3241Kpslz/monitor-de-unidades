@@ -457,3 +457,31 @@ tabela `checks` quando o estado local está vazio. No Compose, o serviço
 - O alerta de coleta parada funciona nos dois modos.
 - `worker_threads` não foi adotado para manter o processo isolado e simples de
   operar com systemd/Docker.
+
+## 0019 — Primeiro acesso, SMTP nativo e operação externa
+
+- **Status:** aceito
+- **Data:** 2026-12-11
+
+### Contexto
+A senha de fábrica do admin continuava válida e abria o painel inteiro. Faltava
+um caminho simples para gerar tokens, enviar alertas por e-mail e vigiar o
+serviço de outra máquina.
+
+### Decisão
+- Tratar a senha de fábrica como **temporária**: o login só libera a troca; a
+  sessão do painel fica bloqueada até a nova senha, e o servidor também impede
+  leitura/escrita com ela.
+- Gerar tokens com `scripts/segredos.js` no `.env` (nunca no banco).
+- Implementar SMTP mínimo em `servidor/smtp.js`, sem dependências, para
+  queda/retorno e resumo diário.
+- Oferecer `scripts/backup-externo.js` e `scripts/vigia-externo.js` para rodar
+  em outra máquina, com SHA-256, estado e webhook.
+- Oferecer um perfil Compose com Caddy para HTTPS automático.
+
+### Consequências
+- Instalações existentes trocam a senha no próximo login, sem migração de
+  banco.
+- SMTP é opcional; sem `MONITOR_SMTP_*`, o webhook continua sendo o canal.
+- O vigia e o backup externo dependem de agendamento no host (cron/Task
+  Scheduler), fora do processo monitorado.

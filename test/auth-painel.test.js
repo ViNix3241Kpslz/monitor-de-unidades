@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { startServer } = require('./helpers');
 
 let app;
+let adminPassword = 'C00l3r@';
 
 before(async () => { app = await startServer(); });
 after(async () => { if (app) await app.stop(); });
@@ -15,12 +16,29 @@ function panelLogin(client, username, password) {
   });
 }
 
+/* O primeiro login com a senha de fábrica força a troca. O helper troca uma
+   vez e passa a usar a senha forte nas próximas conexões. */
+async function loginAdmin(client) {
+  const r = await panelLogin(client, 'admin', adminPassword);
+  if (r.status !== 200) return r;
+  if (r.data.mustChangePassword) {
+    const changed = await client.req('/api/auth/password', {
+      method: 'POST',
+      body: { current: adminPassword, next: 'SenhaPainel#2026' },
+    });
+    assert.equal(changed.status, 200, JSON.stringify(changed.data));
+    adminPassword = 'SenhaPainel#2026';
+  }
+  return r;
+}
+
 test('login do painel valida no servidor e cria cookie HttpOnly', async () => {
   const c = app.client();
-  const r = await panelLogin(c, 'admin', 'C00l3r@');
+  const r = await loginAdmin(c);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(r.data.user.username, 'admin');
   assert.equal(r.data.user.role, 'admin');
+  assert.equal(r.data.mustChangePassword, true);
   const set = r.headers.get('set-cookie') || '';
   assert.match(set, /psid=/);
   assert.match(set, /HttpOnly/i);
@@ -66,7 +84,7 @@ test('perfil viewer entra, mas não gerencia usuários nem grava', async () => {
 
 test('sessão admin do painel permite gravar na rede', async () => {
   const c = app.client();
-  const login = await panelLogin(c, 'admin', 'C00l3r@');
+  const login = await loginAdmin(c);
   assert.equal(login.status, 200);
   const r = await c.req('/api/ips', {
     method: 'POST',
@@ -78,7 +96,7 @@ test('sessão admin do painel permite gravar na rede', async () => {
 
 test('admin cria, altera a senha, promove e exclui usuário', async () => {
   const admin = app.client();
-  assert.equal((await panelLogin(admin, 'admin', 'C00l3r@')).status, 200);
+  assert.equal((await loginAdmin(admin)).status, 200);
 
   const created = await admin.req('/api/auth/users', {
     method: 'POST',
@@ -115,7 +133,7 @@ test('admin cria, altera a senha, promove e exclui usuário', async () => {
 
 test('usuário padrão não pode ser excluído e logout encerra a sessão', async () => {
   const c = app.client();
-  assert.equal((await panelLogin(c, 'admin', 'C00l3r@')).status, 200);
+  assert.equal((await loginAdmin(c)).status, 200);
 
   const del = await c.req('/api/auth/users/admin', { method: 'DELETE' });
   assert.equal(del.status, 400);

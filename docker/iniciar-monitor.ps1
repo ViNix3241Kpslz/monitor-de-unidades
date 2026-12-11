@@ -119,7 +119,7 @@ if ($vols -notcontains $volumeName) {
 }
 
 Set-Location -LiteralPath $ProjectRoot
-$image = 'monitor-de-unidades:3.11.1'
+$image = 'monitor-de-unidades:3.12.0'
 & $dockerExe image inspect $image *> $null
 $imageExists = ($LASTEXITCODE -eq 0)
 

@@ -208,7 +208,7 @@
           <div class="card">
             <h3>Segurança</h3>
             <label class="field">Senha atual <input type="password" id="pwCurrent" autocomplete="current-password"></label>
-            <label class="field">Nova senha (mín. 6) <input type="password" id="pwNext" autocomplete="new-password"></label>
+            <label class="field">Nova senha (mín. 10) <input type="password" id="pwNext" autocomplete="new-password"></label>
             <label class="field">Confirmar nova senha <input type="password" id="pwConfirm" autocomplete="new-password"></label>
             <button class="btn btn-primary btn-sm" id="btnChangePassword" type="button">Trocar senha</button>
           </div>
@@ -227,9 +227,11 @@
             <label class="field">Intervalo entre verificações (segundos) <input type="number" id="cfgSamplerInterval" min="30" max="3600" step="10"></label>
             <label class="check-line"><input type="checkbox" id="cfgAlerts"> Enviar alerta quando um IP cair e quando voltar</label>
             <label class="field">Webhook (Discord, Slack ou genérico) <input type="url" id="cfgWebhook" placeholder="https://discord.com/api/webhooks/..."></label>
+            <p class="muted" id="cfgEmailStatus">SMTP: verificando…</p>
             <div class="btn-row">
               <button class="btn btn-primary btn-sm" id="btnSaveSampler" type="button">Salvar coleta</button>
               <button class="btn btn-outline btn-sm" id="btnTestWebhook" type="button">Testar webhook</button>
+              <button class="btn btn-outline btn-sm" id="btnTestEmail" type="button">Testar e-mail</button>
             </div>
           </div>
 
@@ -305,6 +307,26 @@
         <button class="btn btn-danger btn-sm btn-delete-unit" id="btnDeleteFromModal" type="button" hidden>Excluir unidade</button>
         <button class="btn btn-ghost" data-close="modalIp" type="button">Cancelar</button>
         <button class="btn btn-primary" id="btnSaveIp" type="button">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ------------------- MODAL TROCA OBRIGATÓRIA DE SENHA --------------- -->
+  <div class="modal-backdrop" id="modalPwChange" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pwChangeTitle">
+      <div class="modal-head">
+        <div><h3 id="pwChangeTitle">Defina uma senha própria</h3><p class="modal-sub">A senha de fábrica do administrador ainda está ativa.</p></div>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Para liberar o painel e o admin.html, troque agora a senha conhecida de fábrica. Use pelo menos 10 caracteres e não repita a senha antiga.</p>
+        <label class="field">Senha atual <input type="password" id="mpCurrent" autocomplete="current-password"></label>
+        <label class="field">Nova senha <input type="password" id="mpNext" autocomplete="new-password" minlength="10"></label>
+        <label class="field">Confirmar nova senha <input type="password" id="mpConfirm" autocomplete="new-password" minlength="10"></label>
+        <p class="login-msg" id="mpMsg" hidden></p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" id="mpLogout" type="button">Sair</button>
+        <button class="btn btn-primary" id="mpSave" type="button">Salvar nova senha</button>
       </div>
     </div>
   </div>

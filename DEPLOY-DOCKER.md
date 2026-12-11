@@ -131,7 +131,7 @@ O script `docker\Migrar para Outro PC.bat` faz a migração em duas etapas, sem 
 
 - instala o WSL 2 e o Docker Desktop via `winget` (se ainda não existirem);
 - abre o Docker Desktop e espera o motor ficar pronto;
-- constrói a imagem `monitor-de-unidades:3.11.1` a partir do código (não é preciso exportar imagem);
+- constrói a imagem `monitor-de-unidades:3.12.0` a partir do código (não é preciso exportar imagem);
 - importa `servidor\banco.db` para o volume `monitor-unidades_monitor-data`;
 - sobe o painel, espera o healthcheck e abre `http://127.0.0.1:8787/`;
 - recria os atalhos **Monitor de Unidades** e **Parar Monitor de Unidades** na Área de Trabalho.
@@ -168,7 +168,21 @@ docker compose up -d
 
 Libere a porta no firewall **apenas para a rede interna**. Não publique o painel na internet.
 
-Para HTTPS (recomendado), mantenha `MONITOR_BIND=127.0.0.1` e coloque **Caddy/Nginx no host** na frente:
+Para HTTPS (recomendado), mantenha `MONITOR_BIND=127.0.0.1` e suba o perfil
+`docker-compose.https.yml`, que coloca o **Caddy** na frente com certificado
+automático:
+
+```powershell
+# .env
+# MONITOR_DOMAIN=monitor.prefeitura.local (ou um domínio público)
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+```
+
+O arquivo `docker/Caddyfile` já encaminha para `monitor:8787`. Para domínio
+**interno** sem certificado público, acrescente `tls internal` na primeira
+linha do bloco e distribua a CA do Caddy aos navegadores.
+
+Se preferir um Caddy/Nginx no host:
 
 ```caddyfile
 monitor.prefeitura.local {
@@ -215,9 +229,28 @@ MONITOR_ALLOWED_ORIGINS=https://monitor.prefeitura.local
 | `MONITOR_BACKUP_HOUR` | `2` | Hora local a partir da qual o backup diário roda |
 | `MONITOR_BACKUP_DIR` | ao lado do banco | Destino das cópias (ex.: `/data/backups`) |
 | `MONITOR_METRICS_TOKEN` | vazio | Bearer do `/api/metrics`; sem token, só loopback |
+| `MONITOR_SMTP_HOST` | vazio | Servidor SMTP para alertas/resumo por e-mail |
+| `MONITOR_SMTP_PORT` | `587` | `587` usa STARTTLS; `465` usa TLS direto |
+| `MONITOR_SMTP_SECURE` | `0` | `1` para TLS implícito (porta 465) |
+| `MONITOR_SMTP_USER` | vazio | Usuário SMTP (opcional em relay interno) |
+| `MONITOR_SMTP_PASS` | vazio | Senha SMTP; fica só no ambiente |
+| `MONITOR_SMTP_FROM` | usuário | Remetente dos alertas |
+| `MONITOR_SMTP_TO` | vazio | Destinatários separados por vírgula |
+| `MONITOR_SMTP_REQUIRE_TLS` | `1` | `0` permite relay interno sem STARTTLS |
+| `MONITOR_SMTP_ALLOW_SELF_SIGNED` | `0` | `1` aceita certificado interno (evite) |
+| `MONITOR_DOMAIN` | `localhost` | Domínio usado pelo Caddy no perfil HTTPS |
 | `TZ` | `America/Sao_Paulo` | Fuso dos horários e relatórios |
 
 > **Atenção:** com `MONITOR_TRUST_LOCAL=0`, a gravação pela rede exige sessão admin do painel (`admin`/senha do painel) ou do `admin.html`. Troque a senha padrão do `admin.html` no primeiro acesso.
+
+> **Primeiro acesso (3.12):** a senha de fábrica do admin só abre a tela de
+> troca. O painel e a API ficam bloqueados até você definir uma senha própria,
+> tanto no painel quanto no `admin.html`. Não é preciso rodar script: o próprio
+> login conduz a troca.
+
+> **Segredos:** com Node instalado no host, rode `npm run segredos` para gerar
+> `MONITOR_ADDIN_TOKEN` e `MONITOR_METRICS_TOKEN` no `.env`. Para e-mail,
+> preencha `MONITOR_SMTP_*` e use **Admin → Configurações → Testar e-mail**.
 
 > **Coletor separado (opcional):** defina `MONITOR_SAMPLER=0` no `.env` e suba
 > com `docker compose --profile coletor up -d`. O serviço `coletor` usa o mesmo
@@ -304,14 +337,16 @@ do ping (Windows/Linux, português/inglês, 0%/50%/100% de perda).
 
 ## 11. Checklist de segurança
 
-- [ ] Trocar a senha padrão do admin no primeiro acesso
+- [ ] Trocar a senha padrão do admin no primeiro acesso (a 3.12 força)
+- [ ] Rodar `npm run segredos` e guardar os tokens no cofre
+- [ ] Configurar SMTP ou webhook e testar o envio
 - [ ] `MONITOR_TRUST_LOCAL=0` em qualquer ambiente de rede
 - [ ] HTTPS no proxy reverso + `MONITOR_SECURE_COOKIES=1`
 - [ ] `MONITOR_BIND=0.0.0.0` somente na rede interna, com firewall
 - [ ] Banco e backups fora do repositório Git
+- [ ] Backup externo agendado e restauração testada
 - [ ] Firewall liberando só ICMP/portas monitoradas
-- [ ] Testar a restauração de um backup
-- [ ] Monitorar o próprio monitor (checagem externa em `/api/health`)
+- [ ] Monitorar o próprio monitor (vigia externo em `/api/health`)
 
 ## 12. Backup agendado, restauração e métricas
 
@@ -322,7 +357,21 @@ O evento aparece na auditoria como `backup_automatico` ou `backup_falhou`.
 
 **Fora do servidor:** copie a pasta de backups para um compartilhamento de rede
 ou para o sistema de backup da infraestrutura. Backup no mesmo disco não
-protege contra perda da VM.
+protege contra perda da VM. O projeto traz um copiador com verificação
+SHA-256 e retenção:
+
+```bash
+# na máquina que enxerga o NAS/compartilhamento
+npm run backup:externo -- --destino /mnt/nas/monitor --dias 30
+```
+
+No Windows:
+
+```powershell
+npm run backup:externo -- --destino "\\nas\backups\monitor" --dias 30
+```
+
+Agende no cron (Linux) ou no Agendador de Tarefas (Windows) uma vez por dia.
 
 **Teste de restauração (trimestral):**
 
@@ -356,7 +405,18 @@ scrape_configs:
 
 Alerta sugerido: `time() - monitor_last_collection_timestamp_seconds > 600`.
 Configure também uma checagem **externa** de `/api/health` em outra máquina
-(cron/Zabbix); o processo não consegue avisar que ele mesmo caiu.
+(cron/Zabbix). O próprio projeto traz um vigia com webhook e estado:
+
+```bash
+# uma rodada (exit 1 se estiver fora)
+npm run vigia -- --url http://10.0.0.10:8787 --webhook https://discord.com/api/webhooks/...
+
+# processo contínuo, uma checagem a cada 5 minutos
+npm run vigia -- --url http://10.0.0.10:8787 --webhook https://... --loop 300
+```
+
+O processo do monitor não consegue avisar que ele mesmo caiu; o vigia precisa
+rodar em **outra máquina** ou em um agendador externo.
 
 **LGPD:** `MONITOR_AUDIT_RETENTION_DAYS` (padrão 365) limita a auditoria.
 Defina o prazo com o DPO e registre em `docs/operacao.md`.
@@ -382,3 +442,16 @@ Defina o prazo com o DPO e registre em `docs/operacao.md`.
    `docker compose --profile coletor up -d`. O serviço `coletor` usa o mesmo
    volume e a API lê a última amostra do SQLite.
 4. Não rode o coletor interno e o externo ao mesmo tempo no mesmo banco.
+
+## 15. Atualização para a 3.12
+
+1. Faça backup do volume e `docker compose build && docker compose up -d`.
+2. A senha de fábrica do admin continua valendo **apenas** para o primeiro
+   login; o painel exige a troca antes de liberar leitura/escrita. Se você já
+   trocou a senha, nada muda.
+3. Rode `npm run segredos` (Node no host) para gerar os tokens; reinicie o
+   contêiner para ler o `.env`.
+4. Para e-mail, preencha `MONITOR_SMTP_*` e use **Testar e-mail** no admin.
+5. Para HTTPS gerenciado, suba com
+   `docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`.
+6. Agende `npm run backup:externo` e `npm run vigia` em outra máquina.

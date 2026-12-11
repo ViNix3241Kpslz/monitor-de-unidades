@@ -22,7 +22,7 @@
             <path d="M10 7h8M10 17h8"/>
           </svg>
         </div>
-        <span class="auth-ui">UI 3.11</span>
+        <span class="auth-ui">UI 3.12</span>
       </div>
 
       <h1>Unidades e IPs<br><span>Online.</span></h1>
@@ -275,7 +275,7 @@
       const locks = readLocks();
       delete locks[login];
       writeLocks(locks);
-      success(data.user, !!(remember && remember.checked));
+      success(data.user, !!(remember && remember.checked), !!data.mustChangePassword);
     } catch (err) {
       setBusy(false);
       if (err.status) {
@@ -299,7 +299,7 @@
     setTimeout(() => card.classList.remove('shake'), 500);
   }
 
-  function success(user, remember) {
+  function success(user, remember, mustChange = false) {
     const locks = readLocks();
     delete locks[user.username];
     writeLocks(locks);
@@ -318,6 +318,13 @@
 
     writeSession(current, remember);
     applyRoleToDocument();
+
+    /* Senha de fábrica: não entrega o painel até o admin escolher uma senha
+       própria. O servidor também bloqueia a API enquanto a marca existir. */
+    if (mustChange) {
+      showPasswordGate(user);
+      return;
+    }
 
     const btn = $('#authSubmit');
     const label = btn ? $('.auth-submit-label', btn) : null;
@@ -434,6 +441,13 @@
         method: 'POST',
         body: { username: current.u, password: pass, remember },
       });
+      if (data.mustChangePassword) {
+        current = { ...current, n: data.user.name, r: data.user.role, role: data.user.role };
+        writeSession(current, remember);
+        unlockScreen();
+        showPasswordGate(data.user);
+        return;
+      }
       current = {
         ...current,
         n: data.user.name, r: data.user.role, role: data.user.role,

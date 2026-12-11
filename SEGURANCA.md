@@ -1,4 +1,4 @@
-# 🔐 Segurança — Monitor de Unidades 3.11
+# 🔐 Segurança — Monitor de Unidades 3.12
 
 Este documento resume as correções aplicadas sobre os achados da avaliação técnica.
 A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte delas.
@@ -23,7 +23,7 @@ A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte 
 | **S1** Escrita sem autenticação | ✅ Corrigido | `writeGate`: `POST/PUT/PATCH/DELETE` pela rede exigem sessão **admin** do painel (cookie `psid`) ou do `admin.html` (cookie `sid`); na própria máquina, só com `MONITOR_TRUST_LOCAL=1`. CSRF por `Origin`/`Sec-Fetch-Site`. |
 | **S2** Login do painel só no navegador | ✅ Corrigido | Contas e senhas agora ficam na tabela `panel_users` do SQLite. O login é `POST /api/auth/login`, a sessão é um cookie `HttpOnly` `psid` validado em cada requisição e a gestão de usuários exige sessão admin real. Hashes antigos são aceitos e regravados com **scrypt**. |
 | **S3** CORS `*` | ✅ Corrigido | CORS restrito à própria origem (ou `MONITOR_ALLOWED_ORIGINS`). Origem externa não recebe `Access-Control-Allow-Origin`. |
-| **S4** Senhas expostas | ✅ Corrigido | Senhas removidas do README/admin; senha padrão e temporária exigem troca e **bloqueiam alterações administrativas** até a troca. Reset gera senha aleatória. |
+| **S4** Senhas expostas | ✅ Corrigido | Senhas removidas do README/admin; senha padrão e temporária exigem troca e, na sessão do painel, **bloqueiam leitura e escrita** até a troca. Reset gera senha aleatória. |
 | **S5** Path traversal / `/SERVIDOR` | ✅ Corrigido | Lista explícita de HTMLs + `public/app/` + `public/vendor/`; `..`, `%2F` e variações são recusados. Banco, logs, certs, `.git` e `package.json` não são servidos. |
 | **S6** `/api/ping` como scanner | ✅ Corrigido | Pela rede, só sonda IPs já cadastrados; mantém limite por minuto. Na máquina local ainda permite testar um IP novo antes de salvar. |
 | **S7** Certificado do add-in era CA raiz | ✅ Corrigido | Novo certificado `CA:FALSE`, restrito a `localhost`/`127.0.0.1`/`::1`, com `serverAuth`. O antigo foi removido da raiz confiável do usuário. |
@@ -36,6 +36,8 @@ A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte 
 ## Outras melhorias
 
 - **Usuários do painel no servidor (migração 4):** tabela `panel_users`, login com sessão `HttpOnly` e gestão de usuários exigindo admin autenticado. Os usuários antigos do navegador são migrados no primeiro acesso.
+- **Senha de fábrica temporária (3.12):** o login com `C00l3r@`/`admin123` só libera a troca; a API do painel responde `403 mustChangePassword` para leitura e escrita até o admin definir a própria senha. O `admin.html` mostra um modal bloqueante e o servidor bloqueia alterações.
+- **SMTP opcional (3.12):** alertas e resumo por e-mail usam `MONITOR_SMTP_*`; a senha fica somente no ambiente, nunca no SQLite ou na interface. STARTTLS é exigido por padrão.
 - **Token dedicado do add-in:** `MONITOR_ADDIN_TOKEN` autentica `Bearer` em qualquer escrita, sem depender de loopback. O proxy do add-in injeta o token automaticamente e o segredo é comparado em tempo constante.
 - **Domínio por LDAP (opcional):** com `MONITOR_LDAP_URL` e `MONITOR_LDAP_BASE`, a busca/validação usa `ldapsearch` (AD e outros diretórios) em vez de `net user`. Se o utilitário não existir, o servidor cai no comportamento antigo do Windows.
 - **Logs em JSON:** `MONITOR_LOG_JSON=1` formata cada linha como `{ts, level, msg}` para Docker/coleta externa, sem alterar o log legível padrão.

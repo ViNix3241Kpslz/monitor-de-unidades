@@ -10,6 +10,7 @@ const net = require('node:net');
 
 const ROOT = path.resolve(__dirname, '..');
 const SERVER_DIR = path.join(ROOT, 'servidor');
+const TEST_ADMIN_PASSWORD = 'SenhaTeste#2026';
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
@@ -107,11 +108,30 @@ function createClient(base) {
       return req('/api/admin/login', { method: 'POST', body: { password }, auth: false });
     },
     async loginOk(password = 'admin123') {
-      const r = await this.login(password);
+      let used = password;
+      let r = await this.login(password);
+      /* Em um mesmo arquivo o primeiro loginOk troca a senha; os próximos
+         podem continuar chamando loginOk() com o valor antigo. */
+      if (r.status !== 200 && this.adminPassword && this.adminPassword !== password) {
+        used = this.adminPassword;
+        r = await this.login(used);
+      }
       if (r.status !== 200) throw new Error('Falha no login de teste: ' + JSON.stringify(r.data));
+      if (r.data && r.data.mustChangePassword) {
+        const changed = await req('/api/admin/password', {
+          method: 'POST', body: { current: used, next: TEST_ADMIN_PASSWORD },
+        });
+        if (changed.status !== 200) {
+          throw new Error('Falha ao trocar a senha de teste: ' + JSON.stringify(changed.data));
+        }
+        this.adminPassword = TEST_ADMIN_PASSWORD;
+      } else {
+        this.adminPassword = used;
+      }
       return r;
     },
+    adminPassword: 'admin123',
   };
 }
 
-module.exports = { ROOT, startServer, sleep };
+module.exports = { ROOT, startServer, sleep, TEST_ADMIN_PASSWORD };

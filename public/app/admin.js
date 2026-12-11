@@ -91,7 +91,10 @@
     let data = null;
     try { data = await res.json(); } catch (_) { /* respostas sem JSON */ }
     if (res.status === 401) { showLogin(); throw new Error('Sessão expirada. Entre novamente.'); }
-    if (!res.ok) throw new Error((data && data.error) || `Erro ${res.status}`);
+    if (!res.ok) {
+      if (data && data.mustChangePassword) showForcedPasswordChange();
+      throw new Error((data && data.error) || `Erro ${res.status}`);
+    }
     return data || {};
   }
 
@@ -106,6 +109,33 @@
     $('#adminView').hidden = false;
   }
 
+  function showForcedPasswordChange() {
+    if (!$('#modalPwChange')) return;
+    $('#modalPwChange').hidden = false;
+    setTimeout(() => $('#mpCurrent').focus(), 60);
+  }
+
+  async function saveForcedPassword() {
+    const current = $('#mpCurrent').value;
+    const next = $('#mpNext').value;
+    const msg = $('#mpMsg');
+    const fail = text => { msg.hidden = false; msg.textContent = text; };
+    if (!current || !next) return fail('Preencha a senha atual e a nova senha.');
+    if (next !== $('#mpConfirm').value) return fail('A confirmação não confere.');
+    if (next.length < 10) return fail('A nova senha precisa ter ao menos 10 caracteres.');
+    msg.hidden = true;
+    try {
+      await api('/api/admin/password', {
+        method: 'POST', body: JSON.stringify({ current, next }),
+      });
+      msg.hidden = false;
+      msg.textContent = 'Senha alterada. Recarregando o painel…';
+      setTimeout(() => location.reload(), 500);
+    } catch (err) {
+      fail(err.message);
+    }
+  }
+
   async function doLogin(e) {
     e.preventDefault();
     const msg = $('#loginMsg');
@@ -114,14 +144,13 @@
       const res = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password: $('#loginPass').value }) });
       $('#loginPass').value = '';
       showApp();
+      if (res && res.mustChangePassword) {
+        showForcedPasswordChange();
+        return;
+      }
       await loadCategories();
       await Promise.all([loadOverview(), loadIps()]);
-      if (res && res.mustChangePassword) {
-        switchTab('settings');
-        toast('Você está usando a senha padrão. Defina uma senha forte agora.', 'warn', 20000);
-      } else {
-        switchTab('overview');
-      }
+      switchTab('overview');
     } catch (err) {
       msg.hidden = false;
       msg.textContent = err.message;
@@ -219,6 +248,9 @@
       $('#cfgWebhook').value = s.webhookUrl || '';
       $('#cfgDigest').checked = s.digestEnabled;
       $('#cfgDigestTime').value = s.digestTime || '17:00';
+      $('#cfgEmailStatus').textContent = s.emailEnabled
+        ? 'SMTP: configurado no ambiente (alertas e resumo também por e-mail).'
+        : 'SMTP: não configurado. Defina MONITOR_SMTP_* no ambiente para enviar e-mail.';
     } catch (err) { toast(err.message, 'err'); }
   }
 
@@ -256,6 +288,13 @@
       const r = await api('/api/admin/test-webhook', { method: 'POST', body: JSON.stringify({ url }) });
       toast(`Webhook respondeu com status ${r.status}. Confira o canal.`, 'ok', 5000);
     } catch (err) { toast(err.message, 'err', 5000); }
+  }
+
+  async function testEmail() {
+    try {
+      const r = await api('/api/admin/test-email', { method: 'POST' });
+      toast(`E-mail de teste aceito para ${r.recipients} destinatário(s). Confira a caixa de entrada.`, 'ok', 6000);
+    } catch (err) { toast(err.message, 'err', 6000); }
   }
 
   async function saveDigest() {
@@ -379,9 +418,13 @@
     });
 
     $$('[data-close]').forEach(b => b.addEventListener('click', () => { $('#' + b.dataset.close).hidden = true; }));
-    $$('.modal-backdrop').forEach(bd => bd.addEventListener('click', e => { if (e.target === bd) bd.hidden = true; }));
+    $$('.modal-backdrop').forEach(bd => bd.addEventListener('click', e => {
+      if (e.target === bd && bd.id !== 'modalPwChange') bd.hidden = true;
+    }));
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') $$('.modal-backdrop:not([hidden])').forEach(m => { m.hidden = true; });
+      if (e.key === 'Escape') {
+        $$('.modal-backdrop:not([hidden])').forEach(m => { if (m.id !== 'modalPwChange') m.hidden = true; });
+      }
     });
 
     const dz = $('#admDropzone'), fi = $('#admFile');
@@ -395,10 +438,13 @@
     $('#btnSaveSettings').addEventListener('click', saveSettings);
     $('#btnSaveSampler').addEventListener('click', saveSampler);
     $('#btnTestWebhook').addEventListener('click', testWebhook);
+    $('#btnTestEmail').addEventListener('click', testEmail);
     $('#btnSaveDigest').addEventListener('click', saveDigest);
     $('#btnSendDigest').addEventListener('click', sendDigestNow);
     $('#btnRefreshIncidents').addEventListener('click', () => loadIncidents(Number($('#availRange').value) || 24));
     $('#btnChangePassword').addEventListener('click', changePassword);
+    $('#mpSave').addEventListener('click', saveForcedPassword);
+    $('#mpLogout').addEventListener('click', () => { $('#modalPwChange').hidden = true; doLogout(); });
     $('#btnWipe').addEventListener('click', doWipe);
     $('#btnBackup').addEventListener('click', () => {
       const a = document.createElement('a');
@@ -417,6 +463,10 @@
       const s = await api('/api/admin/session');
       if (s.authenticated) {
         showApp();
+        if (s.mustChangePassword) {
+          showForcedPasswordChange();
+          return;
+        }
         await loadCategories();
         await Promise.all([loadOverview(), loadIps()]);
         const hash = (location.hash || '').replace('#', '');

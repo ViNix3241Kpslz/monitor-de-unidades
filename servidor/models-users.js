@@ -46,7 +46,10 @@ function normalizePanelDomain(value) {
 function createUsersModel(db, options = {}) {
   const settings = options.settings;
   const nowIso = options.nowIso || (() => new Date().toISOString());
-  const weakPasswordCache = { hash: '', weak: false };
+  /* Senhas de fábrica conhecidas. Continuam aceitas para o primeiro login,
+     mas o painel exige a troca antes de liberar o restante da API. */
+  const DEFAULT_ADMIN_PASSWORDS = ['C00l3r@', 'admin123'];
+  const weakPasswordCache = { legacyHash: '', legacy: false, panelHash: '', panel: false };
 
   function findByUsername(username) {
     return db.prepare('SELECT * FROM panel_users WHERE username = ?').get(String(username || '')) || null;
@@ -101,17 +104,31 @@ function createUsersModel(db, options = {}) {
   }
 
   /* Senha padrão ou redefinida pelo script: precisa ser trocada no primeiro
-     acesso. O resultado do scrypt fica em cache por hash para não pesar em
-     cada requisição. */
+     acesso. A checagem cobre o hash legado do admin.html e o hash da conta
+     admin do painel; o resultado do scrypt fica em cache por hash para não
+     pesar em cada requisição. */
   function mustChangeAdminPassword() {
     if (!settings) return false;
     if (settings.get('password_is_temp', '0') === '1') return true;
-    const hash = settings.get('admin_hash');
-    if (weakPasswordCache.hash !== hash) {
-      weakPasswordCache.hash = hash;
-      weakPasswordCache.weak = verifyPassword('admin123', hash);
+    const legacyHash = settings.get('admin_hash', '');
+    if (weakPasswordCache.legacyHash !== legacyHash) {
+      weakPasswordCache.legacyHash = legacyHash;
+      weakPasswordCache.legacy = DEFAULT_ADMIN_PASSWORDS.some(pw => verifyPassword(pw, legacyHash));
     }
-    return weakPasswordCache.weak;
+    if (weakPasswordCache.legacy) return true;
+    const row = findByUsername('admin');
+    const panelHash = row ? row.password_hash : '';
+    if (weakPasswordCache.panelHash !== panelHash) {
+      weakPasswordCache.panelHash = panelHash;
+      weakPasswordCache.panel = DEFAULT_ADMIN_PASSWORDS.some(pw => checkPanelPassword(pw, panelHash).ok);
+    }
+    return weakPasswordCache.panel;
+  }
+
+  /* Hoje só a conta admin nasce com senha de fábrica. A função fica genérica
+     para permitir exigir troca de outros usuários no futuro. */
+  function mustChangePassword(username) {
+    return String(username || '').toLowerCase() === 'admin' && mustChangeAdminPassword();
   }
 
   function assertDomainFree(domain, exceptUsername = '') {
@@ -329,6 +346,7 @@ function createUsersModel(db, options = {}) {
     exportRows,
     importMany,
     mustChangeAdminPassword,
+    mustChangePassword,
   };
 }
 

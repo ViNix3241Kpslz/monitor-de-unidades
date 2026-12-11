@@ -54,7 +54,7 @@ arquivo (`test/helpers.js`). Nada toca no banco de produção.
 
 1. Atualize `package.json` e `servidor/lib.js` (mesma versão).
 2. Atualize `CHANGELOG.md`.
-3. Crie a tag: `git tag v3.11.1 && git push origin v3.11.1`.
+3. Crie a tag: `git tag v3.12.0 && git push origin v3.12.0`.
 4. O workflow `release.yml` publica a imagem no GHCR e o `.zip` Windows
    (com `node.exe` baixado na hora, fora do repositório).
 

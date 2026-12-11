@@ -1,0 +1,37 @@
+# Perfil HTTPS: Caddy na frente do monitor, com certificado automático.
+#
+#   1. No .env: MONITOR_DOMAIN=monitor.suaempresa.com.br
+#   2. docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+#   3. No .env: MONITOR_SECURE_COOKIES=1 e MONITOR_TRUST_PROXY=1
+#
+# Para domínio interno sem certificado público, adicione "tls internal" na
+# primeira linha do bloco em docker/Caddyfile e instale a CA do Caddy nos
+# navegadores da rede.
+
+services:
+  proxy:
+    image: caddy:2-alpine
+    container_name: monitor-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      MONITOR_DOMAIN: "${MONITOR_DOMAIN:-localhost}"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      monitor:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy-data:
+  caddy-config:

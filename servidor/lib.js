@@ -21,7 +21,7 @@ const PORT = Number(process.env.MONITOR_PORT || 8787);
 const DB_PATH = process.env.MONITOR_DB
   ? path.resolve(process.env.MONITOR_DB)
   : path.join(__dirname, 'banco.db');
-const VERSION = '3.11.1';
+const VERSION = '3.12.0';
 const STARTED_AT = Date.now();
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const MAX_BODY = 10 * 1024 * 1024;
@@ -80,6 +80,22 @@ const BACKUP_RETENTION_DAYS = Math.max(1, Number(process.env.MONITOR_BACKUP_RETE
 const BACKUP_HOUR = Math.min(23, Math.max(0, Number(process.env.MONITOR_BACKUP_HOUR ?? 2)));
 const AUDIT_RETENTION_DAYS = Math.max(0, Number(process.env.MONITOR_AUDIT_RETENTION_DAYS ?? 365));
 const METRICS_TOKEN = String(process.env.MONITOR_METRICS_TOKEN || '').trim();
+
+/* Alertas por e-mail (opcional). A senha nunca vai para o banco nem para a
+   interface: fica somente no ambiente do processo. */
+const SMTP_PORT = Math.min(65535, Math.max(1, Number(process.env.MONITOR_SMTP_PORT) || 587));
+const SMTP = {
+  host: String(process.env.MONITOR_SMTP_HOST || '').trim(),
+  port: SMTP_PORT,
+  secure: process.env.MONITOR_SMTP_SECURE === '1' || SMTP_PORT === 465,
+  user: String(process.env.MONITOR_SMTP_USER || '').trim(),
+  pass: String(process.env.MONITOR_SMTP_PASS || ''),
+  from: String(process.env.MONITOR_SMTP_FROM || process.env.MONITOR_SMTP_USER || '').trim(),
+  to: String(process.env.MONITOR_SMTP_TO || '').split(',').map(s => s.trim()).filter(Boolean),
+  allowSelfSigned: process.env.MONITOR_SMTP_ALLOW_SELF_SIGNED === '1',
+  requireTls: process.env.MONITOR_SMTP_REQUIRE_TLS !== '0',
+};
+SMTP.enabled = !!(SMTP.host && SMTP.from && SMTP.to.length);
 
 /* Coletor automático neste processo. 0 = desligado; use `node
    servidor/coletor.js` em outro processo (ou o serviço `coletor` do Compose).
@@ -253,6 +269,7 @@ module.exports = {
   JOURNAL_MODE, EXTRA_ORIGINS, DEFAULT_CATEGORIES, PROBE_MODES,
   RAW_RETENTION_DAYS, HOURLY_RETENTION_DAYS, ALLOW_PRIVATE_WEBHOOKS,
   BACKUP_DIR, BACKUP_RETENTION_DAYS, BACKUP_HOUR, AUDIT_RETENTION_DAYS, METRICS_TOKEN,
+  SMTP,
   SAMPLER,
   nowIso, fmtDur, startOfDay, startOfWeek, dateKeyLocal, parseReportDay,
   configureJsonLogs, validTarget, cleanText, validateUnitIp,

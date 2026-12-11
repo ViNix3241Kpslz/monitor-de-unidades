@@ -14,6 +14,39 @@ Runbook para quem mantém o sistema no dia a dia. Instalação inicial está em
 | Logs | `docker compose logs -f monitor` ou `servidor/servidor.log` |
 | Versão | `package.json` / `/api/status` |
 
+## 1.1 Primeiro acesso e segredos
+
+A conta `admin` nasce com senha de fábrica. A partir da 3.12, o login só
+libera a tela de troca: até definir uma senha própria, o painel e a API
+respondem `403 mustChangePassword`. A troca também atualiza o `admin.html`.
+
+Gere os tokens operacionais com:
+
+```bash
+npm run segredos
+```
+
+O comando grava `MONITOR_ADDIN_TOKEN` e `MONITOR_METRICS_TOKEN` no `.env`
+(fora do Git) sem exibir os valores no terminal. Abra o `.env`, guarde-os no
+cofre de senhas e reinicie o serviço.
+
+### SMTP (opcional)
+
+Alertas de queda/retorno e o resumo diário também podem sair por e-mail:
+
+```env
+MONITOR_SMTP_HOST=smtp.prefeitura.local
+MONITOR_SMTP_PORT=587
+MONITOR_SMTP_USER=monitor
+MONITOR_SMTP_PASS=...
+MONITOR_SMTP_FROM=monitor@prefeitura.local
+MONITOR_SMTP_TO=ti@prefeitura.local,gestor@prefeitura.local
+```
+
+Porta 587 usa STARTTLS; 465 usa TLS direto (`MONITOR_SMTP_SECURE=1`). Relay
+interno sem TLS exige `MONITOR_SMTP_REQUIRE_TLS=0`. Teste em
+**Admin → Configurações → Testar e-mail**.
+
 ## 2. Métricas e “quem vigia o vigia”
 
 `/api/metrics` expõe (formato Prometheus):
@@ -35,6 +68,19 @@ externa** em outra máquina:
 # cron a cada 5 minutos: falha se /api/health não responder
 */5 * * * * curl -fsS --max-time 5 http://10.0.0.10:8787/api/health >/dev/null || echo "Monitor fora do ar" | mail -s "Monitor de Unidades" ti@prefeitura
 ```
+
+O projeto inclui um vigia com webhook, estado e lembrete periódico:
+
+```bash
+# na máquina externa (Node 24+), uma rodada por execução
+npm run vigia -- --url http://10.0.0.10:8787 --webhook https://...
+
+# ou processo contínuo
+npm run vigia -- --url http://10.0.0.10:8787 --webhook https://... --loop 300
+```
+
+Ele grava `monitor-externo.estado.json` e `monitor-externo.log`, alerta na
+transição para fora e no retorno, e repete o aviso enquanto estiver caído.
 
 Alerta de coleta parada (com o processo vivo) já é enviado pelo webhook quando
 a última amostra fica 3× o intervalo sem atualizar (uma vez por hora).
@@ -101,7 +147,19 @@ docker run --rm -v monitor-unidades_monitor-data:/data:ro \
 ### Fora do servidor
 
 Copie `backups/` para um compartilhamento de rede ou para o sistema de backup
-da infraestrutura. Backup no mesmo disco não protege contra perda da VM.
+da infraestrutura. Backup no mesmo disco não protege contra perda da VM. O
+script `backup:externo` copia, confere SHA-256 e aplica retenção:
+
+```bash
+npm run backup:externo -- --destino /mnt/nas/monitor --dias 30
+```
+
+```powershell
+npm run backup:externo -- --destino "\\nas\backups\monitor" --dias 30
+```
+
+Agende diariamente no cron/Agendador de Tarefas. O log fica em
+`backup-externo.log`.
 
 ### Restauração (teste trimestral)
 

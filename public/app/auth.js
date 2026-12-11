@@ -379,6 +379,11 @@
         since: (current && current.since) || Date.now(),
       };
       writeSession(current, !!safeGet(localStorage, SESSION_KEY));
+      if (me.mustChangePassword) {
+        applyRoleToDocument();
+        showPasswordGate(me.user);
+        return;
+      }
       if (current.role === 'viewer') document.documentElement.classList.add('viewer-mode');
       else document.documentElement.classList.remove('viewer-mode');
       mountUserMenu();

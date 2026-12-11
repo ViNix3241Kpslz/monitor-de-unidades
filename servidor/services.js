@@ -14,6 +14,7 @@ const {
 } = require('./lib');
 
 const reports = require('./reports');
+const { sendMail } = require('./smtp');
 
 /* ---- alerts.js ---- */
 /* Aceita só http/https público, sem credenciais. Evita SSRF para
@@ -54,9 +55,27 @@ function createAlerts(options = {}) {
   const dailyReport = options.dailyReport;
   const allowPrivate = options.allowPrivate === true;
   const logger = options.logger || console;
+  const smtp = options.smtp || null;
 
   function validUrl(raw) {
     return validWebhookUrl(raw, { allowPrivate });
+  }
+
+  function emailEnabled() {
+    return !!(smtp && smtp.enabled);
+  }
+
+  function sendEmail(text, subject = '') {
+    if (!emailEnabled()) return Promise.resolve({ sent: false, status: 0 });
+    return sendMail(smtp, {
+      subject: subject || `${settings.get('app_name', 'Monitor de Unidades')} — alerta`,
+      text,
+    })
+      .then(r => ({ sent: true, status: r.recipients || 0 }))
+      .catch(err => {
+        logger.warn('[smtp] falhou:', err.message);
+        return { sent: false, status: 0, error: err.message };
+      });
   }
 
   function postWebhook(text, urlOverride = '') {
@@ -75,13 +94,18 @@ function createAlerts(options = {}) {
   function sendAlert(text) {
     if (settings.get('alerts_enabled', '0') !== '1') return;
     postWebhook(text);
+    sendEmail(text);
   }
 
   async function sendDigestNow(reason = 'manual') {
     const rep = dailyReport();
-    const res = await postWebhook(digestText(rep, settings.get('app_name', 'Monitor de Unidades')));
+    const text = digestText(rep, settings.get('app_name', 'Monitor de Unidades'));
+    const [webhook, email] = await Promise.all([
+      postWebhook(text),
+      sendEmail(text, `${settings.get('app_name', 'Monitor de Unidades')} — resumo diário`),
+    ]);
     audit.add('servidor', 'resumo_diario', `${reason}: hoje=${rep.today.count}, semana=${rep.week.count}`);
-    return { report: rep, webhook: res };
+    return { report: rep, webhook, email };
   }
 
   /* Envia automaticamente no horário configurado (padrão 17:00). */
@@ -121,6 +145,8 @@ function createAlerts(options = {}) {
     maybeSendDigest,
     digestText: rep => digestText(rep, settings.get('app_name', 'Monitor de Unidades')),
     testWebhook,
+    emailEnabled,
+    sendEmail,
     nowIso,
   };
 }

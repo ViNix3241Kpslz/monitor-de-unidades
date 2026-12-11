@@ -16,7 +16,7 @@ const { cleanText, verifyPassword, hashPassword, passwordProblem } = require('./
 /* ---- routes/auth.js ---- */
 function registerAuth(router, ctx) {
   const { config, store, sessions, security, limits } = ctx;
-  const { users, audit } = store;
+  const { users, audit, settings } = store;
   const cookieOptions = { secureCookies: config.SECURE_COOKIES, sessionMs: config.SESSION_MS };
 
   router.post('/api/auth/login', async (req, res, { clientIp }) => {
@@ -56,6 +56,7 @@ function registerAuth(router, ctx) {
       ok: true,
       user: users.sanitize(auth.row, auth.row.username),
       expires: Date.now() + config.SESSION_MS,
+      mustChangePassword: users.mustChangePassword(auth.row.username),
     }, { 'Set-Cookie': panelCookieHeader(req, token, remember, false, cookieOptions) });
   });
 
@@ -79,6 +80,7 @@ function registerAuth(router, ctx) {
       ok: true, authenticated: true,
       user: users.sanitize(row, s.username),
       expires: s.expires,
+      mustChangePassword: users.mustChangePassword(s.username),
     });
   });
 
@@ -120,6 +122,11 @@ function registerAuth(router, ctx) {
     try {
       /* Se o perfil mudou, a sessão já é revalidada no próximo pedido. */
       const item = users.update(key, body, a.session.username);
+      /* A senha do admin do painel também vale no admin.html (hash legado). */
+      if (key === 'admin' && body.password !== undefined) {
+        settings.set('admin_hash', hashPassword(String(body.password)));
+        settings.set('password_is_temp', '0');
+      }
       audit.add(a.session.username, 'painel_usuario_atualizado', key);
       return json(res, 200, { ok: true, item });
     } catch (e) {
@@ -235,7 +242,12 @@ function registerAdmin(router, ctx) {
   });
 
   router.get('/api/admin/session', (req, res) => {
-    return json(res, 200, { ok: true, authenticated: !!sessions.getSession(req) });
+    const authenticated = !!sessions.getSession(req);
+    return json(res, 200, {
+      ok: true,
+      authenticated,
+      mustChangePassword: authenticated && users.mustChangeAdminPassword(),
+    });
   });
 
   router.get('/api/admin/overview', (req, res) => {
@@ -346,6 +358,7 @@ function registerAdmin(router, ctx) {
       webhookUrl: settings.get('webhook_url', ''),
       digestEnabled: settings.get('digest_enabled', '1') === '1',
       digestTime: settings.get('digest_time', '17:00'),
+      emailEnabled: alerts.emailEnabled(),
     });
   });
 
@@ -377,15 +390,29 @@ function registerAdmin(router, ctx) {
   });
 
   router.post('/api/admin/send-digest', async (req, res) => {
-    if (!alerts.validWebhookUrl(settings.get('webhook_url', ''))) {
-      return json(res, 400, { ok: false, error: 'Configure a URL do webhook antes de enviar o resumo.' });
+    if (!alerts.validWebhookUrl(settings.get('webhook_url', '')) && !alerts.emailEnabled()) {
+      return json(res, 400, { ok: false, error: 'Configure o webhook ou o SMTP antes de enviar o resumo.' });
     }
     const out = await alerts.sendDigestNow('manual');
     return json(res, 200, {
-      ok: true, sent: out.webhook.sent, status: out.webhook.status,
+      ok: true, sent: out.webhook.sent || out.email.sent,
+      status: out.webhook.status, email: out.email,
       report: out.report,
       text: alerts.digestText(out.report),
     });
+  });
+
+  router.post('/api/admin/test-email', async (req, res) => {
+    if (!alerts.emailEnabled()) {
+      return json(res, 400, { ok: false, error: 'SMTP não configurado. Defina MONITOR_SMTP_* no ambiente.' });
+    }
+    const result = await alerts.sendEmail(
+      '✅ Teste do Monitor de Unidades — envio de e-mail configurado!',
+      'Teste de e-mail — Monitor de Unidades',
+    );
+    if (!result.sent) return json(res, 502, { ok: false, error: result.error || 'Falha no envio.' });
+    audit.add('admin', 'teste_email', `${result.status} destinatário(s)`);
+    return json(res, 200, { ok: true, recipients: result.status });
   });
 
   router.post('/api/admin/test-webhook', async (req, res) => {

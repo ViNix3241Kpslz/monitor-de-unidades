@@ -137,6 +137,13 @@ const PUBLIC_API = new Set([
   '/api/auth/login', '/api/auth/logout', '/api/auth/me',
   '/api/admin/login', '/api/admin/logout', '/api/admin/session',
 ]);
+/* Enquanto a senha de fábrica do admin não for trocada, só estas rotas
+   respondem. O restante da API ficaria legível/gravável com uma senha que
+   qualquer pessoa conhece. */
+const PASSWORD_CHANGE_API = new Set([
+  ...PUBLIC_API,
+  '/api/auth/password', '/api/admin/password',
+]);
 
 function createApiHandler(ctx) {
   const router = createRouter();
@@ -179,6 +186,20 @@ function createApiHandler(ctx) {
           error: 'Troque a senha padrão do administrador antes de alterar dados. Use Configurações → Senha do admin.',
         });
       }
+    }
+
+    /* Sessão do painel criada com a senha de fábrica: bloqueia leitura e
+       escrita até a troca. O admin.html tem sessão própria (sid) e continua
+       podendo abrir a tela de configurações para trocar a senha. */
+    const panelSession = ctx.sessions.getPanelSession(req);
+    const adminSession = ctx.sessions.getSession(req);
+    if (panelSession && ctx.store.users.mustChangePassword(panelSession.username) &&
+        !(adminSession && p.startsWith('/api/admin/')) &&
+        !PASSWORD_CHANGE_API.has(p)) {
+      return json(res, 403, {
+        ok: false, mustChangePassword: true,
+        error: 'Defina uma senha própria para o administrador antes de continuar.',
+      });
     }
 
     const handled = await router.dispatch(req, res, url, { clientIp });

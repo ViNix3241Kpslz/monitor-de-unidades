@@ -3,6 +3,29 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico a partir da 3.9.
 
+## [3.12.0] — 2026-12-11
+
+### Segurança
+
+- A senha de fábrica do admin passa a ser **temporária**: o login só abre a
+  troca de senha; leitura e escrita do painel ficam bloqueadas até a troca.
+  A regra vale para a conta `admin` do painel e para o `admin.html`.
+- `/api/auth/password` permite que qualquer usuário troque a própria senha;
+  a troca do admin sincroniza os dois logins e encerra a marca de senha
+  temporária.
+- `npm run segredos` gera `MONITOR_ADDIN_TOKEN` e `MONITOR_METRICS_TOKEN` no
+  `.env` (fora do Git).
+
+### Adicionado
+
+- Alertas e resumo diário por **SMTP** (`MONITOR_SMTP_*`), com STARTTLS/TLS,
+  AUTH LOGIN/PLAIN, múltiplos destinatários e botão **Testar e-mail**.
+- `npm run backup:externo` copia os backups com SHA-256 e retenção.
+- `npm run vigia` monitora `/api/health` de outra máquina e alerta por webhook
+  na queda, no retorno e em lembretes periódicos.
+- Perfil `docker-compose.https.yml` + `docker/Caddyfile` para HTTPS automático.
+- Testes do bloqueio de senha de fábrica e da montagem de mensagens SMTP.
+
 ## [3.11.1] — 2026-12-11
 
 ### Corrigido

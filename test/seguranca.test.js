@@ -95,7 +95,7 @@ test('cookie recebe Secure atrás de HTTPS', async () => {
   const r = await c.req('/api/admin/login', {
     method: 'POST', auth: false,
     headers: { 'X-Forwarded-Proto': 'https' },
-    body: { password: 'admin123' },
+    body: { password: api.adminPassword },
   });
   assert.match(r.headers.get('set-cookie') || '', /;\s*Secure/i);
 });
@@ -170,10 +170,23 @@ test('GET /api/history sem sessão responde 401 (A1)', async () => {
 
 test('GET /api/units com sessão do painel responde 200 (A1)', async () => {
   const c = app.client();
-  const login = await c.req('/api/auth/login', {
-    method: 'POST', auth: false, body: { username: 'admin', password: 'C00l3r@' },
+  let used = 'C00l3r@';
+  let login = await c.req('/api/auth/login', {
+    method: 'POST', auth: false, body: { username: 'admin', password: used },
   });
+  if (login.status !== 200) {
+    used = api.adminPassword;
+    login = await c.req('/api/auth/login', {
+      method: 'POST', auth: false, body: { username: 'admin', password: used },
+    });
+  }
   assert.equal(login.status, 200, JSON.stringify(login.data));
+  if (login.data.mustChangePassword) {
+    const changed = await c.req('/api/auth/password', {
+      method: 'POST', body: { current: used, next: 'PainelForte#2026' },
+    });
+    assert.equal(changed.status, 200, JSON.stringify(changed.data));
+  }
   const r = await c.req('/api/units');
   assert.equal(r.status, 200);
   assert.ok(Array.isArray(r.data.items));

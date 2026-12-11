@@ -68,7 +68,11 @@ test('usuários: admin padrão autentica e o hash antigo vira scrypt', () => {
 
     assert.equal(users.authenticate('admin', 'errada').ok, false);
     assert.equal(users.mustChangeAdminPassword(), true);
+    assert.equal(users.mustChangePassword('admin'), true);
+    assert.equal(users.mustChangePassword('teste'), false);
     settings.set('admin_hash', require('../servidor/lib').hashPassword('outra-senha'));
+    assert.equal(users.mustChangeAdminPassword(), true, 'a conta admin do painel ainda usa a senha de fábrica');
+    users.update('admin', { password: 'SenhaForte#2026' }, 'admin');
     assert.equal(users.mustChangeAdminPassword(), false);
   } finally { app.close(); }
 });

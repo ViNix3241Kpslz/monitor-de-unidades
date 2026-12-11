@@ -18,6 +18,7 @@ const {
 } = require('./lib');
 
 const { registerAuth, registerAdmin } = require('./routes-admin');
+const { registerOwnPassword } = require('./routes-password');
 const { registerSupervisor } = require('./routes-supervisor');
 
 /* ---- routes/status.js ---- */
@@ -453,6 +454,7 @@ function registerRoutes(router, ctx) {
   registerUnits(router, ctx);
   registerReports(router, ctx);
   registerAuth(router, ctx);
+  registerOwnPassword(router, ctx);
   registerAdmin(router, ctx);
   registerSupervisor(router, ctx);
 }
@@ -465,5 +467,6 @@ module.exports = {
   registerUnits,
   registerReports,
   registerAuth,
+  registerOwnPassword,
   registerAdmin,
 };

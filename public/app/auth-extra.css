@@ -193,6 +193,17 @@ body.app-locked > :not(#lockGate) {
 .user-drop kbd { margin-left: auto; font-weight: 700; letter-spacing: .2px; }
 .lock-card.shake { animation: authShake .42s cubic-bezier(.36, .07, .19, .97); }
 
+/* ---------------------- Troca obrigatória de senha ------------------ */
+.pw-gate .auth-shell { grid-template-columns: 1fr; width: min(480px, 100%); }
+.pw-gate .auth-card { padding: 28px 28px 22px; }
+.pw-gate .auth-note { text-align: center; }
+.pw-gate .auth-note button {
+  border: 0; background: none; padding: 4px 6px;
+  color: var(--text-2); font: inherit; font-size: 11.5px;
+  cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+}
+.pw-gate .auth-note button:hover { color: var(--brand); }
+
 /* ------------------------------ Responsivo --------------------------- */
 @media (max-width: 900px) {
   .auth-shell { grid-template-columns: 1fr; width: min(460px, 100%); }
