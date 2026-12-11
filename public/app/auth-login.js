@@ -22,7 +22,7 @@
             <path d="M10 7h8M10 17h8"/>
           </svg>
         </div>
-        <span class="auth-ui">UI 3.10</span>
+        <span class="auth-ui">UI 3.11</span>
       </div>
 
       <h1>Unidades e IPs<br><span>Online.</span></h1>

@@ -258,6 +258,7 @@ function registerAdmin(router, ctx) {
       FROM checks WHERE ts_ms >= ?
     `).get(dayAgo);
     const rep = reports.dailyReport();
+    const samplerSummary = sampler.lastSummary();
     return json(res, 200, {
       ok: true, version: config.VERSION, app: settings.get('app_name'),
       items: units.countUnits(), units: units.countUnits(), targets: units.countTargets(),
@@ -275,9 +276,10 @@ function registerAdmin(router, ctx) {
       digestTime: settings.get('digest_time', '17:00'),
       openIncidents: db.prepare('SELECT COUNT(*) AS c FROM incidents WHERE ended_ms IS NULL').get().c,
       samplerEnabled: sampler.enabled(), samplerInterval: sampler.seconds(),
-      samplerLast: sampler.state.lastAt || null,
-      samplerLastCount: sampler.state.lastCount,
+      samplerLast: samplerSummary.at || null,
+      samplerLastCount: samplerSummary.count,
       samplerLastDuration: sampler.state.lastDuration,
+      samplerLastOnline: samplerSummary.online,
       pingEngine: 'Nativo (TCP + ICMP + SMTP)',
       uptime: Math.round(process.uptime()), sessions: sessions.adminCount(),
       allowWrite: settings.get('allow_write', '1') === '1',

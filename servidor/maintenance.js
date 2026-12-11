@@ -79,7 +79,8 @@ function createMaintenance(options = {}) {
      (Prometheus/cron) continua sendo a proteção para o processo inteiro. */
   function checkSamplerStale() {
     if (!sampler || !sampler.enabled()) return false;
-    const last = Number(sampler.state.lastAt) || 0;
+    const summary = sampler.lastSummary ? sampler.lastSummary() : { at: sampler.state.lastAt };
+    const last = Number(summary.at) || 0;
     if (!last) return false;
     const limit = sampler.seconds() * 1000 * 3;
     if (Date.now() - last < limit) return false;

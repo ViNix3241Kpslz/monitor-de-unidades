@@ -131,7 +131,7 @@ O script `docker\Migrar para Outro PC.bat` faz a migração em duas etapas, sem 
 
 - instala o WSL 2 e o Docker Desktop via `winget` (se ainda não existirem);
 - abre o Docker Desktop e espera o motor ficar pronto;
-- constrói a imagem `monitor-de-unidades:3.10.0` a partir do código (não é preciso exportar imagem);
+- constrói a imagem `monitor-de-unidades:3.11.0` a partir do código (não é preciso exportar imagem);
 - importa `servidor\banco.db` para o volume `monitor-unidades_monitor-data`;
 - sobe o painel, espera o healthcheck e abre `http://127.0.0.1:8787/`;
 - recria os atalhos **Monitor de Unidades** e **Parar Monitor de Unidades** na Área de Trabalho.
@@ -202,6 +202,7 @@ MONITOR_ALLOWED_ORIGINS=https://monitor.prefeitura.local
 | `MONITOR_ALLOW_PRIVATE_WEBHOOKS` | `0` | `1` libera webhooks para a rede interna |
 | `MONITOR_ADDIN_TOKEN` | vazio | Token `Bearer` para o add-in/serviço gravar |
 | `MONITOR_LOG_JSON` | `0` | `1` grava logs em JSON para coleta externa |
+| `MONITOR_SAMPLER` | `1` | `0` desliga o coletor neste contêiner (use o perfil `coletor`) |
 | `MONITOR_LDAP_URL` | vazio | URL do LDAP/AD (ex.: `ldap://dc01.prefeitura.local:389`) |
 | `MONITOR_LDAP_BASE` | vazio | Base de busca (ex.: `DC=prefeitura,DC=local`) |
 | `MONITOR_LDAP_BIND_DN` | vazio | DN da conta de bind somente leitura (opcional) |
@@ -217,6 +218,11 @@ MONITOR_ALLOWED_ORIGINS=https://monitor.prefeitura.local
 | `TZ` | `America/Sao_Paulo` | Fuso dos horários e relatórios |
 
 > **Atenção:** com `MONITOR_TRUST_LOCAL=0`, a gravação pela rede exige sessão admin do painel (`admin`/senha do painel) ou do `admin.html`. Troque a senha padrão do `admin.html` no primeiro acesso.
+
+> **Coletor separado (opcional):** defina `MONITOR_SAMPLER=0` no `.env` e suba
+> com `docker compose --profile coletor up -d`. O serviço `coletor` usa o mesmo
+> volume e faz os pings; o `monitor` fica só com API/painel. Detalhes em
+> [`docs/operacao.md`](docs/operacao.md#21-coletor-em-processo-separado-opcional).
 
 ## 6. Dados e backup
 
@@ -367,3 +373,12 @@ Defina o prazo com o DPO e registre em `docs/operacao.md`.
    login, use a sessão do painel ou `MONITOR_ADDIN_TOKEN`.
 6. Se o painel estiver atrás de proxy, confira `MONITOR_TRUST_PROXY=1` e
    `MONITOR_SECURE_COOKIES=1`. O `X-Forwarded-For` agora usa o último IP.
+
+## 14. Atualização para a 3.11
+
+1. `docker compose build && docker compose up -d` (sem migração de banco).
+2. O coletor continua dentro do servidor por padrão; nada muda.
+3. Para isolá-lo, defina `MONITOR_SAMPLER=0` no `.env` e rode
+   `docker compose --profile coletor up -d`. O serviço `coletor` usa o mesmo
+   volume e a API lê a última amostra do SQLite.
+4. Não rode o coletor interno e o externo ao mesmo tempo no mesmo banco.

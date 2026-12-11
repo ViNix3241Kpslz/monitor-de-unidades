@@ -3,7 +3,7 @@ name: monitor-unidades
 services:
   monitor:
     build: .
-    image: monitor-de-unidades:3.10.0
+    image: monitor-de-unidades:3.11.0
     container_name: monitor-unidades
     restart: unless-stopped
     init: true
@@ -23,6 +23,7 @@ services:
       MONITOR_SUPERVISOR: "0"
       MONITOR_JOURNAL: "WAL"
       MONITOR_OPEN: "0"
+      MONITOR_SAMPLER: "${MONITOR_SAMPLER:-1}"
       MONITOR_ALLOWED_ORIGINS: "${MONITOR_ALLOWED_ORIGINS:-}"
       MONITOR_TRUST_PROXY: "${MONITOR_TRUST_PROXY:-0}"
       MONITOR_ALLOW_PRIVATE_WEBHOOKS: "${MONITOR_ALLOW_PRIVATE_WEBHOOKS:-0}"
@@ -55,6 +56,45 @@ services:
     cap_add:
       - NET_RAW        # necessário para ICMP (ping)
       - NET_BIND_SERVICE
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Coletor isolado (opcional). Ative com:
+  #   MONITOR_SAMPLER=0 docker compose --profile coletor up -d
+  # O serviço "monitor" fica só com a API/painel e este processo faz os pings.
+  coletor:
+    profiles: ["coletor"]
+    build: .
+    image: monitor-de-unidades:3.11.0
+    container_name: monitor-coletor
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    command: ["node", "servidor/coletor.js"]
+
+    environment:
+      MONITOR_DB: "/data/banco.db"
+      MONITOR_JOURNAL: "WAL"
+      MONITOR_SAMPLER: "1"
+      MONITOR_LOG_JSON: "${MONITOR_LOG_JSON:-0}"
+      TZ: "${TZ:-America/Sao_Paulo}"
+
+    volumes:
+      - monitor-data:/data
+
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_RAW        # necessário para ICMP (ping)
 
     logging:
       driver: json-file

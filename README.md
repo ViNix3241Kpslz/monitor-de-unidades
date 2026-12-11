@@ -8,8 +8,14 @@ Sistema interno de monitoramento das unidades da rede municipal: cadastro de
 unidades e IPs, verificação TCP/ICMP/SMTP, histórico de disponibilidade,
 incidentes, alertas por webhook, relatório de quedas e add-in do Excel.
 
-**Versão:** 3.10.0 · **Node:** 24+ · **Banco:** SQLite embutido · **Dependências
+**Versão:** 3.11.0 · **Node:** 24+ · **Banco:** SQLite embutido · **Dependências
 de runtime:** nenhuma.
+
+## Novidades da 3.11
+
+- **Coletor opcional em processo separado:** `MONITOR_SAMPLER=0` no servidor e
+  `npm run coletor` (ou `docker compose --profile coletor up -d`). A API, o
+  painel e o alerta de coleta parada leem a última amostra do SQLite.
 
 ## O que mudou na 3.10
 

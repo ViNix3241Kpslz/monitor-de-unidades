@@ -1,6 +1,6 @@
 {
   "name": "monitor-de-unidades",
-  "version": "3.10.0",
+  "version": "3.11.0",
   "private": true,
   "description": "Monitoramento de unidades e IPs com painel web, SQLite embutido e add-in do Excel",
   "main": "servidor/servidor.js",
@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "node servidor/servidor.js",
+    "coletor": "node servidor/coletor.js",
     "supervisor": "node servidor/supervisor.js",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
     "test:unit": "node --test --test-concurrency=1 \"test/unit-*.test.js\"",

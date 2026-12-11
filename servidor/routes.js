@@ -39,7 +39,8 @@ function registerStatus(router, ctx) {
     } else if (!ctx.security.isLoopback(req)) {
       return json(res, 403, { ok: false, error: 'Métricas disponíveis apenas na máquina local (defina MONITOR_METRICS_TOKEN).' });
     }
-    const last = Number(sampler.state.lastAt) || 0;
+    const summary = sampler.lastSummary();
+    const last = Number(summary.at) || 0;
     const lines = [
       '# HELP monitor_up Servidor do monitor em execução.',
       '# TYPE monitor_up gauge',
@@ -64,8 +65,8 @@ function registerStatus(router, ctx) {
       `monitor_last_collection_timestamp_seconds ${last ? Math.floor(last / 1000) : 0}`,
       '# HELP monitor_targets_online Alvos online na última coleta.',
       '# TYPE monitor_targets_online gauge',
-      `monitor_targets_online ${Number(sampler.state.lastOnline) || 0}`,
-      '# HELP monitor_scan_duration_seconds Duração da última coleta.',
+      `monitor_targets_online ${Number(summary.online) || 0}`,
+      '# HELP monitor_scan_duration_seconds Duração da última coleta neste processo (0 = coletor externo ou sem coleta).',
       '# TYPE monitor_scan_duration_seconds gauge',
       `monitor_scan_duration_seconds ${(Number(sampler.state.lastDuration) || 0) / 1000}`,
     ];
@@ -88,16 +89,17 @@ function registerStatus(router, ctx) {
     };
     const session = sessions.getPanelSession(req) || sessions.getSession(req);
     if (!session) return json(res, 200, base);
+    const samplerSummary = sampler.lastSummary();
     return json(res, 200, {
       ...base,
       items: units.countUnits(), units: units.countUnits(), targets: units.countTargets(),
       dbMode: dbInfo.mode, baseSeeded: settings.get('base_seeded', '') === '1',
       supervisor: process.env.MONITOR_SUPERVISOR !== '0',
       sampler: sampler.enabled(), samplerInterval: sampler.seconds(),
-      samplerLast: sampler.state.lastAt || null,
-      samplerLastCount: sampler.state.lastCount,
+      samplerLast: samplerSummary.at || null,
+      samplerLastCount: samplerSummary.count,
       samplerLastDuration: sampler.state.lastDuration,
-      samplerLastOnline: sampler.state.lastOnline,
+      samplerLastOnline: samplerSummary.online,
       uptime: Math.round(process.uptime()),
       startedAt: config.STARTED_AT,
       ping: { engine: 'native', icmp: true, tcp: true, smtp: true, concurrency: 20 },

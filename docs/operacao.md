@@ -39,6 +39,39 @@ externa** em outra máquina:
 Alerta de coleta parada (com o processo vivo) já é enviado pelo webhook quando
 a última amostra fica 3× o intervalo sem atualizar (uma vez por hora).
 
+## 2.1 Coletor em processo separado (opcional)
+
+Por padrão o coletor roda dentro do servidor. Para isolá-lo (API e painel não
+disputam o evento com os pings), desligue-o no servidor e rode o processo
+`servidor/coletor.js`:
+
+```bash
+# terminal 1 (Linux/macOS)
+MONITOR_JOURNAL=WAL MONITOR_SAMPLER=0 npm start
+# terminal 2
+MONITOR_JOURNAL=WAL npm run coletor
+```
+
+No PowerShell:
+
+```powershell
+$env:MONITOR_JOURNAL = "WAL"; $env:MONITOR_SAMPLER = "0"; npm start
+# em outro terminal
+$env:MONITOR_JOURNAL = "WAL"; npm run coletor
+```
+
+No Docker, o serviço `coletor` fica atrás do perfil de mesmo nome:
+
+```bash
+# .env: MONITOR_SAMPLER=0
+docker compose --profile coletor up -d
+```
+
+Os dois processos usam o mesmo SQLite (WAL) e o mesmo volume `/data`. O
+servidor lê a última amostra do banco para `/api/metrics`, para o painel admin
+e para o alerta de coleta parada. **Não rode dois coletores** no mesmo banco:
+as amostras seriam duplicadas.
+
 ## 3. Backup
 
 ### Automático

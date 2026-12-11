@@ -1,4 +1,4 @@
-# 🔐 Segurança — Monitor de Unidades 3.10
+# 🔐 Segurança — Monitor de Unidades 3.11
 
 Este documento resume as correções aplicadas sobre os achados da avaliação técnica.
 A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte delas.

@@ -3,6 +3,16 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico a partir da 3.9.
 
+## [3.11.0] — 2026-12-11
+
+### Adicionado
+
+- Coletor opcional em processo separado (`servidor/coletor.js`,
+  `npm run coletor`, `MONITOR_SAMPLER=0` e perfil `coletor` no Compose).
+- Métricas, painel e alerta de coleta parada usam a última amostra do banco
+  quando o coletor roda em outro processo.
+- Teste unitário do resumo da última coleta e documentação de operação.
+
 ## [3.10.0] — 2026-12-11
 
 ### Segurança

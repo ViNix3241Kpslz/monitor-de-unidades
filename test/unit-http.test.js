@@ -121,6 +121,41 @@ test('writeGate libera loopback confiável e sessão admin do painel', () => {
   assert.equal(panel.writeGate(fakeReq()).ok, true);
 });
 
+test('coletor: última coleta externa vem do banco', () => {
+  const values = new Map([['sampler_enabled', '1'], ['sampler_interval', '120']]);
+  const settings = { get: (k, f) => (values.has(k) ? values.get(k) : f) };
+  const units = { listProbeTargets: () => [] };
+  const queries = [];
+  const db = {
+    prepare(sql) {
+      return {
+        get(arg) {
+          queries.push({ sql, arg });
+          if (sql.includes('MAX(ts_ms)')) return { at: 1700000000000 };
+          return { total: 3, online: 2 };
+        },
+      };
+    },
+  };
+  const sampler = createSampler({
+    db, settings, units,
+    checks: { record() {} },
+    probe: {},
+    logger: { warn() {} },
+  });
+
+  assert.deepEqual(sampler.lastSummary(), { at: 1700000000000, online: 2, count: 3 });
+  assert.equal(queries.length, 2);
+  assert.match(queries[1].sql, /WHERE ts_ms = \?/);
+  assert.equal(queries[1].arg, 1700000000000);
+
+  sampler.state.lastAt = 123;
+  sampler.state.lastOnline = 1;
+  sampler.state.lastCount = 1;
+  assert.deepEqual(sampler.lastSummary(), { at: 123, online: 1, count: 1 });
+  assert.equal(queries.length, 2, 'estado local tem prioridade');
+});
+
 test('coletor grava resultados e atualiza o estado', async () => {
   const values = new Map([['sampler_enabled', '1'], ['sampler_interval', '10']]);
   const settings = { get: (k, f) => (values.has(k) ? values.get(k) : f) };

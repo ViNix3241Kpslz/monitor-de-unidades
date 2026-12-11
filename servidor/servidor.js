@@ -87,6 +87,7 @@ store.checks = checks;
 checks.recoverOpenIncidents();
 
 const sampler = createSampler({
+  db,
   settings: store.settings,
   units: store.units,
   checks,
@@ -171,8 +172,9 @@ server.listen(config.PORT, config.HOST, () => {
     console.log('  [SEGURANÇA] A senha do admin é padrão ou temporária. Troque em Admin → Configurações.');
   }
   console.log(`  Segurança: ${config.TRUST_LOCAL ? 'gravação liberada só nesta máquina' : 'gravação exige login do admin'}`);
+  console.log(`  Coletor:   ${config.SAMPLER ? 'neste processo' : 'desligado aqui (use npm run coletor)'}`);
   console.log('='.repeat(58));
-  sampler.schedule();
+  if (config.SAMPLER) sampler.schedule();
 
   // Iniciado pelo atalho: abre o painel só depois que o banco e o servidor
   // estão prontos (abrir antes disso mostrava "Banco desconectado").

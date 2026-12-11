@@ -14,7 +14,7 @@ test('login, painel e logout', async ({ page }) => {
   await open(page);
 
   await expect(page.locator('#authGate')).toBeVisible();
-  await expect(page.locator('.auth-ui')).toHaveText('UI 3.10');
+  await expect(page.locator('.auth-ui')).toHaveText('UI 3.11');
 
   await page.locator('#authUser').fill('admin');
   await page.locator('#authPass').fill('senha-incorreta');

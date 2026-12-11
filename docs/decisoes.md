@@ -432,3 +432,28 @@ ajustado pelo órgão sem mudar os termos.
 - `LICENSE` acompanha o repositório e o pacote Windows.
 - Se o órgão exigir reciprocidade, a licença pode ser trocada (por exemplo,
   GPL-3.0) em uma decisão posterior.
+
+## 0018 — Coletor opcional em processo separado
+
+- **Status:** aceito
+- **Data:** 2026-12-11
+
+### Contexto
+Coletor e HTTP no mesmo processo fazem uma varredura pesada competir com a
+API. A avaliação sugeriu `worker_threads` ou processo filho como evolução.
+
+### Decisão
+Manter o coletor interno como padrão e oferecer `servidor/coletor.js` para
+execução separada. `MONITOR_SAMPLER=0` desliga o agendamento no servidor; o
+processo standalone usa `keepAlive` para não encerrar e compartilha o SQLite
+em WAL. Métricas, painel e alerta de coleta parada consultam `MAX(ts_ms)` da
+tabela `checks` quando o estado local está vazio. No Compose, o serviço
+`coletor` fica atrás do perfil `coletor`.
+
+### Consequências
+- Quem não configurar nada continua com um único processo.
+- O modo separado exige dois processos e um banco compartilhado; rodar dois
+  coletores no mesmo banco duplicaria amostras.
+- O alerta de coleta parada funciona nos dois modos.
+- `worker_threads` não foi adotado para manter o processo isolado e simples de
+  operar com systemd/Docker.
