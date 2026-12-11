@@ -7,7 +7,12 @@ FROM node:24-bookworm-slim
 # ao domínio; ca-certificates permite webhooks HTTPS.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends iputils-ping ldap-utils ca-certificates \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm \
+           /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx \
+           /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+           /opt/yarn-*
 
 ENV NODE_ENV=production \
     MONITOR_HOST=0.0.0.0 \
@@ -22,6 +27,7 @@ WORKDIR /app
 COPY package.json ./
 COPY servidor ./servidor
 COPY public ./public
+COPY LICENSE ./
 
 RUN mkdir -p /data && chown -R node:node /app /data /tmp
 
