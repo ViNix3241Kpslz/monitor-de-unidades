@@ -258,7 +258,12 @@ function probeSmtp(ip, port, timeout = 2000) {
          servidor interno com CA própria daria falso negativo; por isso a
          cadeia TLS não é validada nesta conexão efêmera. */
       socket = secure
-        ? tls.connect({ host: ip, port: Number(port), rejectUnauthorized: false }) // codeql[js/disabling-certificate-validation]
+        ? tls.connect({
+          host: ip,
+          port: Number(port),
+          // codeql[js/disabling-certificate-validation]
+          rejectUnauthorized: false,
+        })
         : net.connect({ host: ip, port: Number(port) });
     } catch (err) {
       return resolve({ online: false, ms: null, loss: null, via: 'smtp', error: err.message });
