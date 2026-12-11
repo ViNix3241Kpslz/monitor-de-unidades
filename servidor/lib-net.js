@@ -249,21 +249,18 @@ function pingHost(ip, timeout = 1500) {
 function probeSmtp(ip, port, timeout = 2000) {
   const wait = Math.min(8000, Math.max(500, Number(timeout) || 2000));
   const secure = Number(port) === 465;
+  /* Certificado inválido não significa serviço fora do ar. O handshake TLS
+     prova que existe um listener; a sonda não envia credenciais nem dados. */
+  const certError = code => /CERT|ISSUER|SELF_SIGNED|UNABLE_TO_VERIFY|INVALID_CA|PATH_LENGTH|CRL_|ALTNAME/.test(String(code || ''));
   return new Promise(resolve => {
     const started = Date.now();
     let socket;
     try {
-      /* A sonda só verifica disponibilidade: lê o banner e envia EHLO/QUIT,
-         sem autenticar nem transmitir dados. Validar o certificado de um
-         servidor interno com CA própria daria falso negativo; por isso a
-         cadeia TLS não é validada nesta conexão efêmera. */
+      /* A sonda só verifica disponibilidade: lê o banner e envia EHLO/QUIT.
+         A validação TLS é feita normalmente; erros de certificado são
+         tratados como serviço online, sem abrir mão da validação. */
       socket = secure
-        ? tls.connect({
-          host: ip,
-          port: Number(port),
-          // codeql[js/disabling-certificate-validation]
-          rejectUnauthorized: false,
-        })
+        ? tls.connect({ host: ip, port: Number(port) })
         : net.connect({ host: ip, port: Number(port) });
     } catch (err) {
       return resolve({ online: false, ms: null, loss: null, via: 'smtp', error: err.message });
@@ -287,7 +284,14 @@ function probeSmtp(ip, port, timeout = 2000) {
     };
     socket.setTimeout(wait);
     socket.once('timeout', () => finish(false, 'tempo esgotado'));
-    socket.once('error', err => finish(false, (err && err.code) || 'erro de conexão'));
+    socket.once('error', err => {
+      const code = (err && err.code) || 'erro de conexão';
+      if (secure && certError(code)) {
+        greetedMs = Date.now() - started;
+        return finish(true, `TLS: ${code}`);
+      }
+      finish(false, code);
+    });
     socket.on('data', chunk => {
       buffer += chunk.toString('latin1');
       let idx;

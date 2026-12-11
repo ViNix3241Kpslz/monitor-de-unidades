@@ -205,7 +205,6 @@ function checkPanelPassword(password, stored) {
          com hash antigo é reescrito para scrypt na mesma requisição
          (authenticate() em models-users.js); não há como reverter sem a senha
          em texto claro. A supressão documenta essa exceção de migração. */
-      // codeql[js/insufficient-password-hash]
       const test = crypto.createHash('sha256').update(`${salt}:${password}`).digest('hex');
       const known = Buffer.from(hash, 'hex');
       const got = Buffer.from(test, 'hex');
