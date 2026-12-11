@@ -6,6 +6,7 @@ FROM node:24-bookworm-slim
 # iputils-ping fornece o ICMP nativo; ldap-utils habilita a consulta opcional
 # ao domínio; ca-certificates permite webhooks HTTPS.
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends iputils-ping ldap-utils ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules/npm \
