@@ -21,7 +21,7 @@ const PORT = Number(process.env.MONITOR_PORT || 8787);
 const DB_PATH = process.env.MONITOR_DB
   ? path.resolve(process.env.MONITOR_DB)
   : path.join(__dirname, 'banco.db');
-const VERSION = '3.11.0';
+const VERSION = '3.11.1';
 const STARTED_AT = Date.now();
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const MAX_BODY = 10 * 1024 * 1024;

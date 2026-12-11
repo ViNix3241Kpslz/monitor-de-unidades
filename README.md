@@ -8,7 +8,7 @@ Sistema interno de monitoramento das unidades da rede municipal: cadastro de
 unidades e IPs, verificação TCP/ICMP/SMTP, histórico de disponibilidade,
 incidentes, alertas por webhook, relatório de quedas e add-in do Excel.
 
-**Versão:** 3.11.0 · **Node:** 24+ · **Banco:** SQLite embutido · **Dependências
+**Versão:** 3.11.1 · **Node:** 24+ · **Banco:** SQLite embutido · **Dependências
 de runtime:** nenhuma.
 
 ## Novidades da 3.11

@@ -3,6 +3,18 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico a partir da 3.9.
 
+## [3.11.1] — 2026-12-11
+
+### Corrigido
+
+- Sonda SMTP na porta 465 usa validação TLS normal; certificado inválido
+  (CA própria, expirado) conta como serviço online porque o handshake prova
+  que existe um listener. Não há mais `rejectUnauthorized: false`.
+- Senha temporária do `manutencao reset-senha` usa `crypto.randomInt`, sem
+  viés de módulo.
+- Code scanning sem alertas abertos; o hash SHA-256 legado foi dispensado com
+  justificativa (migração para scrypt no primeiro login).
+
 ## [3.11.0] — 2026-12-11
 
 ### Adicionado

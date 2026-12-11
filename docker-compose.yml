@@ -3,7 +3,7 @@ name: monitor-unidades
 services:
   monitor:
     build: .
-    image: monitor-de-unidades:3.11.0
+    image: monitor-de-unidades:3.11.1
     container_name: monitor-unidades
     restart: unless-stopped
     init: true
@@ -69,7 +69,7 @@ services:
   coletor:
     profiles: ["coletor"]
     build: .
-    image: monitor-de-unidades:3.11.0
+    image: monitor-de-unidades:3.11.1
     container_name: monitor-coletor
     restart: unless-stopped
     init: true

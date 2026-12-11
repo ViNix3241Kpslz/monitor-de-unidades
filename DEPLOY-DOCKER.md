@@ -131,7 +131,7 @@ O script `docker\Migrar para Outro PC.bat` faz a migração em duas etapas, sem 
 
 - instala o WSL 2 e o Docker Desktop via `winget` (se ainda não existirem);
 - abre o Docker Desktop e espera o motor ficar pronto;
-- constrói a imagem `monitor-de-unidades:3.11.0` a partir do código (não é preciso exportar imagem);
+- constrói a imagem `monitor-de-unidades:3.11.1` a partir do código (não é preciso exportar imagem);
 - importa `servidor\banco.db` para o volume `monitor-unidades_monitor-data`;
 - sobe o painel, espera o healthcheck e abre `http://127.0.0.1:8787/`;
 - recria os atalhos **Monitor de Unidades** e **Parar Monitor de Unidades** na Área de Trabalho.
