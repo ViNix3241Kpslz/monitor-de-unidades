@@ -1,5 +1,9 @@
 # 🖥️ Monitor de Unidades
 
+[![CI](https://github.com/ViNix3241Kpslz/monitor-de-unidades/actions/workflows/ci.yml/badge.svg)](https://github.com/ViNix3241Kpslz/monitor-de-unidades/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/ViNix3241Kpslz/monitor-de-unidades/actions/workflows/codeql.yml/badge.svg)](https://github.com/ViNix3241Kpslz/monitor-de-unidades/actions/workflows/codeql.yml)
+[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-yellow.svg)](LICENSE)
+
 Sistema interno de monitoramento das unidades da rede municipal: cadastro de
 unidades e IPs, verificação TCP/ICMP/SMTP, histórico de disponibilidade,
 incidentes, alertas por webhook, relatório de quedas e add-in do Excel.
