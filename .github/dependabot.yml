@@ -5,15 +5,25 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
 
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    ignore:
+      # Node 24 é LTS; versões ímpares (25, 27…) não entram em produção.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: monthly
     open-pull-requests-limit: 3
+    groups:
+      dev:
+        patterns: ["*"]
