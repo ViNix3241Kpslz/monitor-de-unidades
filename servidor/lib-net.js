@@ -253,8 +253,12 @@ function probeSmtp(ip, port, timeout = 2000) {
     const started = Date.now();
     let socket;
     try {
+      /* A sonda só verifica disponibilidade: lê o banner e envia EHLO/QUIT,
+         sem autenticar nem transmitir dados. Validar o certificado de um
+         servidor interno com CA própria daria falso negativo; por isso a
+         cadeia TLS não é validada nesta conexão efêmera. */
       socket = secure
-        ? tls.connect({ host: ip, port: Number(port), rejectUnauthorized: false })
+        ? tls.connect({ host: ip, port: Number(port), rejectUnauthorized: false }) // codeql[js/disabling-certificate-validation]
         : net.connect({ host: ip, port: Number(port) });
     } catch (err) {
       return resolve({ online: false, ms: null, loss: null, via: 'smtp', error: err.message });

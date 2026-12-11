@@ -28,11 +28,11 @@ function resetAdminPassword() {
     return;
   }
 
-  /* Senha temporária legível, sem caracteres ambíguos. */
+  /* Senha temporária legível, sem caracteres ambíguos. `randomInt` evita o
+     viés de módulo de randomBytes() % alphabet.length. */
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-  const bytes = crypto.randomBytes(14);
   let tempPassword = '';
-  for (const b of bytes) tempPassword += alphabet[b % alphabet.length];
+  for (let i = 0; i < 14; i++) tempPassword += alphabet[crypto.randomInt(alphabet.length)];
 
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA busy_timeout = 4000;');
