@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* =========================================================================
    Rotas de autenticação do painel e administração.
    -------------------------------------------------------------------------
@@ -9,9 +9,9 @@
 const fs = require('fs');
 const path = require('path');
 const {
-  json, readJson, panelCookieHeader, adminCookieHeader,
+  json, readJson, panelCookieHeader, adminCookieHeader, parseCookies,
 } = require('./http');
-const { cleanText, verifyPassword, hashPassword } = require('./lib');
+const { cleanText, verifyPassword, hashPassword, passwordProblem } = require('./lib');
 
 /* ---- routes/auth.js ---- */
 function registerAuth(router, ctx) {
@@ -32,13 +32,24 @@ function registerAuth(router, ctx) {
     if (limits.panelLogin.blocked(key)) {
       return json(res, 429, { ok: false, error: 'Muitas tentativas. Aguarde um minuto e tente novamente.' });
     }
+    const accountKey = login.toLowerCase();
+    const wait = limits.panelAccount.retryAfter(accountKey);
+    if (wait > 0) {
+      return json(res, 429, {
+        ok: false,
+        error: `Muitas tentativas para esta conta. Tente novamente em ${Math.ceil(wait / 1000)} s.`,
+        retryAfter: Math.ceil(wait / 1000),
+      });
+    }
     const auth = users.authenticate(login, password);
     if (!auth.ok) {
       limits.panelLogin.fail(key);
+      limits.panelAccount.fail(accountKey);
       audit.add(auth.row ? auth.row.username : login, 'painel_login_falhou', `IP ${clientIp}`);
       return json(res, 401, { ok: false, error: 'Usuário ou senha incorretos.' });
     }
     limits.panelLogin.reset(key);
+    limits.panelAccount.reset(accountKey);
     const token = sessions.createPanelSession(auth.row.username, auth.row.role, remember);
     audit.add(auth.row.username, 'painel_login', `IP ${clientIp}`);
     return json(res, 200, {
@@ -51,7 +62,7 @@ function registerAuth(router, ctx) {
   router.post('/api/auth/logout', (req, res, { clientIp }) => {
     const s = sessions.getPanelSession(req);
     if (s) {
-      sessions.panelSessions.delete(s.token);
+      sessions.destroy(s.token);
       audit.add(s.username, 'painel_logout', `IP ${clientIp}`);
     }
     return json(res, 200, { ok: true }, {
@@ -172,29 +183,54 @@ function registerAdmin(router, ctx) {
     if (limits.adminLogin.blocked(clientIp)) {
       return json(res, 429, { ok: false, error: 'Muitas tentativas. Aguarde 10 minutos.' });
     }
+    const accountKey = '__admin__';
+    const wait = limits.panelAccount.retryAfter(accountKey);
+    if (wait > 0) {
+      return json(res, 429, { ok: false, error: `Muitas tentativas. Tente novamente em ${Math.ceil(wait / 1000)} s.` });
+    }
     const body = await readJson(req, config.MAX_BODY);
-    if (!verifyPassword(body.password, settings.get('admin_hash'))) {
+    const legacyOk = verifyPassword(body.password, settings.get('admin_hash'));
+    const panelAdmin = users.findByUsername('admin');
+    const panelOk = !!(panelAdmin && !panelAdmin.disabled
+      && users.authenticate('admin', String(body.password ?? '')).ok);
+    if (!legacyOk && !panelOk) {
       limits.adminLogin.fail(clientIp);
+      limits.panelAccount.fail(accountKey);
       audit.add('admin', 'login_falhou', `IP ${clientIp}`);
       return json(res, 401, { ok: false, error: 'Senha incorreta.' });
     }
     limits.adminLogin.reset(clientIp);
+    limits.panelAccount.reset(accountKey);
+    /* Um login do admin.html também vale como sessão admin do painel (psid);
+       o cookie sid continua por compatibilidade. */
+    const panelToken = sessions.createPanelSession('admin', 'admin', false);
     const token = sessions.createSession();
     audit.add('admin', 'login', `IP ${clientIp}`);
     return json(res, 200, {
       ok: true,
       mustChangePassword: users.mustChangeAdminPassword(),
-    }, { 'Set-Cookie': adminCookieHeader(req, token, false, cookieOptions) });
+    }, {
+      'Set-Cookie': [
+        adminCookieHeader(req, token, false, cookieOptions),
+        panelCookieHeader(req, panelToken, false, false, cookieOptions),
+      ],
+    });
   });
 
   router.post('/api/admin/logout', (req, res) => {
     const s = sessions.getSession(req);
     if (s) {
-      sessions.sessions.delete(s.token);
+      sessions.destroy(s.token);
       audit.add('admin', 'logout', '');
     }
+    /* Encerra também a sessão do painel criada no mesmo login. */
+    const cookies = parseCookies(req.headers.cookie || '');
+    if (cookies.psid) sessions.destroy(cookies.psid);
     return json(res, 200, { ok: true }, {
-      'Set-Cookie': adminCookieHeader(req, '', true, cookieOptions),
+      'Set-Cookie': [
+        adminCookieHeader(req, '', true, cookieOptions),
+        panelCookieHeader(req, '', false, true, cookieOptions),
+      ],
     });
   });
 
@@ -362,13 +398,20 @@ function registerAdmin(router, ctx) {
 
   router.post('/api/admin/password', async (req, res) => {
     const body = await readJson(req, config.MAX_BODY);
-    if (!verifyPassword(body.current, settings.get('admin_hash'))) {
+    const panelAdmin = users.findByUsername('admin');
+    const legacyOk = verifyPassword(body.current, settings.get('admin_hash'));
+    const panelOk = !!(panelAdmin && !panelAdmin.disabled
+      && users.authenticate('admin', String(body.current ?? '')).ok);
+    if (!legacyOk && !panelOk) {
       audit.add('admin', 'senha_falhou', 'Senha atual incorreta');
       return json(res, 400, { ok: false, error: 'Senha atual incorreta.' });
     }
-    if (String(body.next || '').length < 6) return json(res, 400, { ok: false, error: 'A nova senha precisa ter ao menos 6 caracteres.' });
+    const problem = passwordProblem(body.next, 'admin');
+    if (problem) return json(res, 400, { ok: false, error: problem });
     settings.set('admin_hash', hashPassword(body.next));
     settings.set('password_is_temp', '0');
+    /* Mantém os dois logins com a mesma senha (quando a conta admin existe). */
+    try { if (panelAdmin) users.update('admin', { password: String(body.next) }, ''); } catch (_) { /* senha legada */ }
     audit.add('admin', 'senha_alterada', '');
     return json(res, 200, { ok: true });
   });

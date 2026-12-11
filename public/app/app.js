@@ -19,7 +19,7 @@
       <div style="font-family:system-ui,Segoe UI,sans-serif;max-width:560px;margin:12vh auto;padding:28px;border:1px solid #d8dee9;border-radius:14px;line-height:1.55">
         <h1 style="margin:0 0 10px;font-size:22px">Abra o painel pelo servidor</h1>
         <p style="margin:0 0 12px">Este arquivo não funciona com duplo clique: os dados ficam no banco do servidor.</p>
-        <p style="margin:0 0 12px">Inicie pelo atalho <b>iniciar-servidor.bat</b> e acesse
+        <p style="margin:0 0 12px">Inicie pelo atalho <b>scripts\\windows\\iniciar-servidor.bat</b> e acesse
           <a href="http://127.0.0.1:8787/">http://127.0.0.1:8787/</a>.</p>
         <p style="margin:0;color:#5b667a;font-size:14px">Se o servidor já está ligado, use o endereço acima no navegador.</p>
       </div>`;

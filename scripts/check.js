@@ -5,13 +5,14 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const DIRS = ['servidor', 'app', 'office-addin', 'test', 'scripts', 'docs'];
+const DIRS = ['servidor', 'public/app', 'office-addin', 'test', 'scripts', 'docs'];
 const ROOT_FILES = [
-  'index.html', 'admin.html', 'relatorio.html',
-  'README.md', 'SEGURANCA.md', 'DEPLOY-DOCKER.md',
+  'public/index.html', 'public/admin.html', 'public/relatorio.html',
+  'README.md', 'SEGURANCA.md', 'DEPLOY-DOCKER.md', 'CHANGELOG.md', 'CONTRIBUTING.md',
 ];
 const SKIP = new Set(['node_modules', '.git', 'backups', 'vendor', 'certs']);
 const TEXT_EXT = new Set(['.js', '.css', '.html', '.md']);
@@ -72,7 +73,7 @@ for (const file of files) {
 }
 
 /* 3. Assets do painel precisam aparecer em algum HTML/JS/teste/doc. */
-const appDir = path.join(ROOT, 'app');
+const appDir = path.join(ROOT, 'public', 'app');
 const appAssets = fs.existsSync(appDir)
   ? fs.readdirSync(appDir).filter(n => /\.(js|css|svg)$/.test(n))
   : [];
@@ -84,13 +85,30 @@ let orphans = 0;
 for (const name of appAssets) {
   if (!corpus.includes(name)) {
     orphans++;
-    console.error(`[check] app/${name} não é referenciado por nenhum HTML, JS, teste ou doc.`);
+    console.error(`[check] public/app/${name} não é referenciado por nenhum HTML, JS, teste ou doc.`);
   }
+}
+
+/* 4. Integridade do SheetJS (versão 0.20.3). Atualizar o hash junto com a
+   biblioteca; o objetivo é detectar troca silenciosa do vendor. */
+const XLSX_SHA256 = 'cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41';
+let vendorFailed = 0;
+const vendorFile = path.join(ROOT, 'public', 'vendor', 'xlsx.full.min.js');
+try {
+  const hash = crypto.createHash('sha256').update(fs.readFileSync(vendorFile)).digest('hex');
+  if (hash !== XLSX_SHA256) {
+    vendorFailed++;
+    console.error(`[check] public/vendor/xlsx.full.min.js com hash inesperado (${hash}).`);
+  }
+} catch (_) {
+  vendorFailed++;
+  console.error('[check] public/vendor/xlsx.full.min.js não encontrado.');
 }
 
 console.log(
   `[check] ${jsFiles.length - syntaxFailed}/${jsFiles.length} JS válido(s); ` +
   `${files.length - overLimit}/${files.length} arquivo(s) de texto até ${MAX_LINES} linhas; ` +
-  `${appAssets.length - orphans}/${appAssets.length} asset(s) do painel referenciado(s).`
+  `${appAssets.length - orphans}/${appAssets.length} asset(s) do painel referenciado(s); ` +
+  `SheetJS ${vendorFailed ? 'inválido' : 'OK'}.`
 );
-process.exit(syntaxFailed || overLimit || orphans ? 1 : 0);
+process.exit(syntaxFailed || overLimit || orphans || vendorFailed ? 1 : 0);

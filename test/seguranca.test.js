@@ -124,7 +124,7 @@ test('respostas incluem nosniff e Permissions-Policy', async () => {
   assert.match(String(r.headers.get('permissions-policy')), /camera=\(\)/);
 });
 
-test('proxy confiável usa X-Forwarded-For e não libera escrita remota', async () => {
+test('proxy confiável usa o último X-Forwarded-For e não libera escrita remota', async () => {
   const proxied = await startServer({ MONITOR_TRUST_PROXY: '1', MONITOR_TRUST_LOCAL: '1' });
   try {
     const c = proxied.client();
@@ -135,13 +135,72 @@ test('proxy confiável usa X-Forwarded-For e não libera escrita remota', async 
     });
     assert.equal(remote.status, 401);
 
-    const local = await c.req('/api/ips', {
+    /* O primeiro valor é controlado pelo cliente; o proxy acrescenta o IP
+       real no fim. Um 127.0.0.1 forjado não pode liberar a escrita (A3). */
+    const spoofed = await c.req('/api/ips', {
+      method: 'POST', auth: false,
+      headers: { 'X-Forwarded-For': '127.0.0.1, 203.0.113.9' },
+      body: { name: 'Forjado', category: 'ubs', ips: [] },
+    });
+    assert.equal(spoofed.status, 401);
+
+    const spoofedOnly = await c.req('/api/ips', {
       method: 'POST', auth: false,
       headers: { 'X-Forwarded-For': '127.0.0.1' },
       body: { name: 'Local', category: 'ubs', ips: [] },
     });
-    assert.equal(local.status, 201, JSON.stringify(local.data));
+    assert.equal(spoofedOnly.status, 401);
   } finally {
     await proxied.stop();
+  }
+});
+
+/* ---- A1: leituras exigem sessão ---- */
+test('GET /api/units sem sessão responde 401 (A1)', async () => {
+  const anon = app.client();
+  const r = await anon.req('/api/units');
+  assert.equal(r.status, 401);
+});
+
+test('GET /api/history sem sessão responde 401 (A1)', async () => {
+  const anon = app.client();
+  const r = await anon.req('/api/history?days=1');
+  assert.equal(r.status, 401);
+});
+
+test('GET /api/units com sessão do painel responde 200 (A1)', async () => {
+  const c = app.client();
+  const login = await c.req('/api/auth/login', {
+    method: 'POST', auth: false, body: { username: 'admin', password: 'C00l3r@' },
+  });
+  assert.equal(login.status, 200, JSON.stringify(login.data));
+  const r = await c.req('/api/units');
+  assert.equal(r.status, 200);
+  assert.ok(Array.isArray(r.data.items));
+});
+
+test('GET /api/domain/search sem admin responde 401/403 (A2)', async () => {
+  const anon = app.client();
+  assert.equal((await anon.req('/api/domain/search?q=jo')).status, 401);
+
+  const viewer = app.client();
+  const login = await viewer.req('/api/auth/login', {
+    method: 'POST', auth: false, body: { username: 'teste', password: '1234' },
+  });
+  assert.equal(login.status, 200, JSON.stringify(login.data));
+  assert.equal((await viewer.req('/api/domain/search?q=jo')).status, 403);
+});
+
+test('TRUST_LOCAL desligado por padrão bloqueia escrita local (A4)', async () => {
+  const strict = await startServer({ MONITOR_TRUST_LOCAL: null });
+  try {
+    const c = strict.client();
+    const r = await c.req('/api/ips', {
+      method: 'POST', auth: false,
+      body: { name: 'Sem login', category: 'ubs', ips: [] },
+    });
+    assert.equal(r.status, 401);
+  } finally {
+    await strict.stop();
   }
 });

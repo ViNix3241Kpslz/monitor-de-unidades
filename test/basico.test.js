@@ -29,12 +29,23 @@ test('/api/health responde ok sem dados internos', async () => {
 });
 
 test('/api/status informa a versão e a carga inicial de unidades', async () => {
+  await api.loginOk();
   const r = await api.req('/api/status');
   assert.equal(r.status, 200);
   assert.equal(r.data.ok, true);
   assert.match(String(r.data.version), /^\d+\.\d+\.\d+$/);
   assert.ok(r.data.units >= 90, `esperava ao menos 90 unidades, veio ${r.data.units}`);
   assert.equal(r.data.db, true);
+});
+
+test('/api/status público não expõe contadores do inventário', async () => {
+  const anon = app.client();
+  const r = await anon.req('/api/status');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.ok, true);
+  for (const key of ['units', 'targets', 'items', 'sampler', 'dbMode']) {
+    assert.equal(key in r.data, false, `campo exposto sem sessão: ${key}`);
+  }
 });
 
 test('/api/status não expõe caminho do banco, host nem runtime', async () => {
@@ -111,10 +122,14 @@ test('path traversal codificado é recusado', async () => {
   }
 });
 
-test('rota desconhecida responde 404 em JSON', async () => {
-  const r = await api.req('/api/nao-existe');
-  assert.equal(r.status, 404);
-  assert.equal(r.data.ok, false);
+test('rota desconhecida exige sessão e responde 404 para quem está logado', async () => {
+  const anon = app.client();
+  const semSessao = await anon.req('/api/nao-existe');
+  assert.equal(semSessao.status, 401);
+  await api.loginOk();
+  const logado = await api.req('/api/nao-existe');
+  assert.equal(logado.status, 404);
+  assert.equal(logado.data.ok, false);
 });
 
 test('JSON inválido é recusado sem derrubar o servidor', async () => {
@@ -127,4 +142,13 @@ test('JSON inválido é recusado sem derrubar o servidor', async () => {
   assert.ok([400, 413].includes(res.status), `status ${res.status}`);
   const st = await api.req('/api/status');
   assert.equal(st.status, 200);
+});
+
+test('/api/metrics expõe formato Prometheus no loopback (item 8)', async () => {
+  const res = await fetch(app.base + '/api/metrics');
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  assert.match(text, /monitor_up 1/);
+  assert.match(text, /monitor_units \d+/);
+  assert.match(text, /monitor_last_collection_timestamp_seconds \d+/);
 });

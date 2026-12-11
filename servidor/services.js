@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* =========================================================================
    Serviços do servidor: alertas/webhook, domínio (LDAP/net user), coletor e
    relatórios (dia, histórico, incidentes e quedas).

@@ -3,7 +3,7 @@ name: monitor-unidades
 services:
   monitor:
     build: .
-    image: monitor-de-unidades:3.9.0
+    image: monitor-de-unidades:3.10.0
     container_name: monitor-unidades
     restart: unless-stopped
     init: true
@@ -35,6 +35,11 @@ services:
       MONITOR_LDAP_DOMAIN: "${MONITOR_LDAP_DOMAIN:-}"
       MONITOR_RAW_RETENTION_DAYS: "${MONITOR_RAW_RETENTION_DAYS:-30}"
       MONITOR_HOURLY_RETENTION_DAYS: "${MONITOR_HOURLY_RETENTION_DAYS:-400}"
+      MONITOR_AUDIT_RETENTION_DAYS: "${MONITOR_AUDIT_RETENTION_DAYS:-365}"
+      MONITOR_BACKUP_RETENTION_DAYS: "${MONITOR_BACKUP_RETENTION_DAYS:-7}"
+      MONITOR_BACKUP_HOUR: "${MONITOR_BACKUP_HOUR:-2}"
+      MONITOR_BACKUP_DIR: "${MONITOR_BACKUP_DIR:-}"
+      MONITOR_METRICS_TOKEN: "${MONITOR_METRICS_TOKEN:-}"
       TZ: "${TZ:-America/Sao_Paulo}"
 
     volumes:

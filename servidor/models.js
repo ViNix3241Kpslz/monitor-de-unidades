@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* =========================================================================
    Modelos do banco: configurações, auditoria, abas, verificações, unidades,
    usuários, instalação e a montagem do store.

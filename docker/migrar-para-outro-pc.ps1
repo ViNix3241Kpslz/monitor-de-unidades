@@ -27,7 +27,7 @@ try {
   $package = Get-Content -LiteralPath (Join-Path $ProjectRoot 'package.json') -Raw | ConvertFrom-Json
   $ImageName = "monitor-de-unidades:$($package.version)"
 } catch {
-  $ImageName = 'monitor-de-unidades:3.9.0'
+  $ImageName = 'monitor-de-unidades:3.10.0'
 }
 
 function Write-Log {

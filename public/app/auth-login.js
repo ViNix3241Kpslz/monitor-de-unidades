@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
    Monitor de Unidades — Tela de login e bloqueio rápido
    ------------------------------------------------------------
    Extraído de auth.js para manter cada arquivo abaixo de 500 linhas.

@@ -1,4 +1,4 @@
-﻿/* --------------------------- Menu do usuário ------------------------- */
+/* --------------------------- Menu do usuário ------------------------- */
 .user-menu { position: relative; }
 .user-chip {
   display: flex; align-items: center; gap: 6px;

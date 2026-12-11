@@ -23,13 +23,29 @@ const SERVER = path.join(DIR, 'servidor.js');
 const LOGFILE = path.join(DIR, 'servidor.log');
 const SUP_PORT = Number(process.env.SUPERVISOR_PORT || 8788);
 const SERVER_PORT = Number(process.env.MONITOR_PORT || 8787);
+const TOKEN_FILE = path.join(DIR, 'supervisor.token');
+
+/* Token local do supervisor (A7): gerado na primeira execução e gravado com
+   permissão só do usuário do serviço. As ações exigem o cabeçalho
+   X-Supervisor-Token; a página de controle pede o token e não o embute. */
+function loadToken() {
+  const fromEnv = String(process.env.MONITOR_SUPERVISOR_TOKEN || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const saved = fs.readFileSync(TOKEN_FILE, 'utf8').trim();
+    if (saved.length >= 32) return saved;
+  } catch (_) { /* ainda não existe */ }
+  const token = require('crypto').randomBytes(32).toString('hex');
+  try { fs.writeFileSync(TOKEN_FILE, token, { mode: 0o600 }); } catch (_) { /* sem disco gravável */ }
+  return token;
+}
+const SUP_TOKEN = loadToken();
 
 const ALLOWED_ORIGINS = new Set([
   `http://127.0.0.1:${SERVER_PORT}`,
   `http://localhost:${SERVER_PORT}`,
   `http://127.0.0.1:${SUP_PORT}`,
   `http://localhost:${SUP_PORT}`,
-  'null',
 ]);
 
 let child = null;
@@ -120,8 +136,19 @@ function json(res, code, obj) {
 }
 function originOk(req) {
   const origin = req.headers.origin;
-  if (!origin) return true;
+  /* Requisição de navegador sempre traz Origin; chamadas locais sem Origin
+     são recusadas (A7). */
+  if (!origin) return false;
   return ALLOWED_ORIGINS.has(origin);
+}
+function tokenOk(req) {
+  const got = String(req.headers['x-supervisor-token'] || '');
+  const want = SUP_TOKEN;
+  if (!got || got.length !== want.length) return false;
+  return require('crypto').timingSafeEqual(Buffer.from(got), Buffer.from(want));
+}
+function authorized(req) {
+  return originOk(req) && tokenOk(req);
 }
 function applyCors(req, res) {
   const origin = req.headers.origin;
@@ -130,7 +157,7 @@ function applyCors(req, res) {
     res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Supervisor-Token');
 }
 
 const PAGE = `<!DOCTYPE html>
@@ -165,6 +192,9 @@ const PAGE = `<!DOCTYPE html>
   button.primary:hover { background: #4338ca; }
   button.danger:hover { border-color: #f87171; color: #f87171; }
   button:disabled { opacity: .45; cursor: not-allowed; }
+  .token { display: flex; gap: 8px; margin-bottom: 16px; }
+  .token input { flex: 1; min-width: 0; border: 1px solid #2c2f3c; background: #0f1117; color: #eef0f6; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; }
+  .token input:focus { outline: none; border-color: #818cf8; }
   pre { background: #0f1117; border: 1px solid #2c2f3c; border-radius: 10px; padding: 12px; font-size: 10.5px; color: #a0a5b5; max-height: 150px; overflow: auto; margin: 0 0 16px; white-space: pre-wrap; }
   .foot { font-size: 11px; color: #6f7484; }
   .foot a { color: #818cf8; }
@@ -173,6 +203,11 @@ const PAGE = `<!DOCTYPE html>
   <div class="card">
     <h1>Controle do servidor</h1>
     <p class="sub">Mantenha esta janela aberta. O painel fica em <b>http://127.0.0.1:${SERVER_PORT}/</b>.</p>
+
+    <div class="token">
+      <input id="token" type="password" placeholder="Token do supervisor" autocomplete="off" spellcheck="false">
+      <button id="btnToken" type="button">Usar token</button>
+    </div>
 
     <div class="state">
       <span class="dot" id="dot"></span>
@@ -195,11 +230,33 @@ const PAGE = `<!DOCTYPE html>
 
   <script>
     const $ = (s) => document.querySelector(s);
+    let TOKEN = sessionStorage.getItem('monitorSupToken') || '';
+    const H = () => ({ 'X-Supervisor-Token': TOKEN });
     let busy = false;
 
     async function refresh() {
+      if (!TOKEN) {
+        $('#dot').className = 'dot';
+        $('#stateText').textContent = 'Informe o token';
+        $('#stateSub').textContent = 'Leia servidor/supervisor.token e cole acima.';
+        $('#btnStart').disabled = true;
+        $('#btnStop').disabled = true;
+        $('#btnRestart').disabled = true;
+        $('#btnOpen').style.opacity = .45;
+        return;
+      }
       try {
-        const s = await fetch('/status', { cache: 'no-store' }).then(r => r.json());
+        const r = await fetch('/status', { cache: 'no-store', headers: H() });
+        if (r.status === 403) {
+          $('#dot').className = 'dot';
+          $('#stateText').textContent = 'Token inválido';
+          $('#stateSub').textContent = 'Confira o conteúdo de servidor/supervisor.token.';
+          $('#btnStart').disabled = true;
+          $('#btnStop').disabled = true;
+          $('#btnRestart').disabled = true;
+          return;
+        }
+        const s = await r.json();
         $('#dot').className = 'dot ' + (s.running ? 'on' : 'off');
         $('#stateText').textContent = s.running ? 'Servidor em execução' : 'Servidor parado';
         $('#stateSub').textContent = s.running
@@ -223,11 +280,19 @@ const PAGE = `<!DOCTYPE html>
       return Math.floor(m / 60) + 'h ' + (m % 60) + 'min';
     }
     async function action(path) {
+      if (!TOKEN) return;
       busy = true; refresh();
-      try { await fetch(path, { method: 'POST' }); } catch (_) {}
+      try { await fetch(path, { method: 'POST', headers: H() }); } catch (_) {}
       busy = false;
       await refresh();
     }
+    $('#btnToken').addEventListener('click', () => {
+      TOKEN = $('#token').value.trim();
+      if (!TOKEN) return;
+      sessionStorage.setItem('monitorSupToken', TOKEN);
+      $('#token').value = '';
+      refresh();
+    });
     $('#btnStart').addEventListener('click', () => action('/start'));
     $('#btnStop').addEventListener('click', () => action('/stop'));
     $('#btnRestart').addEventListener('click', () => action('/restart'));
@@ -246,6 +311,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(PAGE);
   }
+  if (!tokenOk(req)) return json(res, 403, { ok: false, error: 'Token do supervisor inválido.' });
   if (p === '/status') return json(res, 200, status());
   if (p === '/logs') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });

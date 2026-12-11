@@ -1,0 +1,126 @@
+# Operação — Monitor de Unidades
+
+Runbook para quem mantém o sistema no dia a dia. Instalação inicial está em
+[`../DEPLOY-DOCKER.md`](../DEPLOY-DOCKER.md).
+
+## 1. Verificações rápidas
+
+| O que | Como |
+|---|---|
+| Processo/servidor vivo | `curl -fsS http://127.0.0.1:8787/api/health` |
+| Painel responde | abrir `/` e fazer login |
+| Coleta rodando | `curl http://127.0.0.1:8787/api/status` (com sessão) |
+| Última coleta | métrica `monitor_last_collection_timestamp_seconds` |
+| Logs | `docker compose logs -f monitor` ou `servidor/servidor.log` |
+| Versão | `package.json` / `/api/status` |
+
+## 2. Métricas e “quem vigia o vigia”
+
+`/api/metrics` expõe (formato Prometheus):
+
+- `monitor_up`, `monitor_uptime_seconds`
+- `monitor_units`, `monitor_targets`
+- `monitor_sampler_enabled`, `monitor_sampler_interval_seconds`
+- `monitor_last_collection_timestamp_seconds` (0 = nunca coletou)
+- `monitor_targets_online`
+- `monitor_scan_duration_seconds`
+
+Sem `MONITOR_METRICS_TOKEN`, a rota só responde no loopback. Em Docker/rede,
+defina o token e use `Authorization: Bearer ...` no Prometheus.
+
+O processo não consegue avisar que ele mesmo caiu. Configure **uma checagem
+externa** em outra máquina:
+
+```bash
+# cron a cada 5 minutos: falha se /api/health não responder
+*/5 * * * * curl -fsS --max-time 5 http://10.0.0.10:8787/api/health >/dev/null || echo "Monitor fora do ar" | mail -s "Monitor de Unidades" ti@prefeitura
+```
+
+Alerta de coleta parada (com o processo vivo) já é enviado pelo webhook quando
+a última amostra fica 3× o intervalo sem atualizar (uma vez por hora).
+
+## 3. Backup
+
+### Automático
+
+O servidor roda um backup diário consistente (`VACUUM INTO`) após a hora
+configurada (padrão 2h), com retenção de 7 dias:
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `MONITOR_BACKUP_DIR` | pasta `backups/` ao lado do banco | destino das cópias |
+| `MONITOR_BACKUP_RETENTION_DAYS` | `7` | cópias mantidas |
+| `MONITOR_BACKUP_HOUR` | `2` | hora local a partir da qual roda |
+
+Arquivos: `monitor-AAAA-MM-DDTHH-MM-SS.db`. O evento fica na auditoria
+(`backup_automatico`/`backup_falhou`).
+
+### Manual
+
+Painel admin → **Configurações → Baixar backup** (ou `GET /api/admin/backup`).
+No Docker também é possível copiar o volume:
+
+```bash
+docker run --rm -v monitor-unidades_monitor-data:/data:ro \
+  -v "$PWD/backups:/backup" alpine:3.20 cp /data/banco.db /backup/banco.db
+```
+
+### Fora do servidor
+
+Copie `backups/` para um compartilhamento de rede ou para o sistema de backup
+da infraestrutura. Backup no mesmo disco não protege contra perda da VM.
+
+### Restauração (teste trimestral)
+
+1. Pare o serviço: `docker compose stop monitor`.
+2. Preserve o banco atual: `mv dados/banco.db dados/banco.db.antes`.
+3. Copie o backup escolhido para `dados/banco.db`.
+4. Remova `banco.db-wal`/`banco.db-shm` antigos, se existirem.
+5. Suba: `docker compose start monitor` e confira `/api/health` e o login.
+6. Registre a data do teste; backup nunca restaurado não é garantia.
+
+## 4. Retenção e LGPD
+
+| Dado | Retenção | Como mudar |
+|---|---|---|
+| Amostras cruas (`checks`) | 30 dias | `MONITOR_RAW_RETENTION_DAYS` |
+| Resumo horário (`checks_hourly`) | 400 dias | `MONITOR_HOURLY_RETENTION_DAYS` |
+| Auditoria (`audit`) | 365 dias | `MONITOR_AUDIT_RETENTION_DAYS` (0 desliga) |
+| Backups | 7 dias | `MONITOR_BACKUP_RETENTION_DAYS` |
+
+A limpeza da auditoria roda no ciclo de manutenção (15 min). Registre o prazo
+com o encarregado de dados (DPO) da prefeitura. Vínculos com o domínio ficam na
+tabela `panel_users` e são removidos junto com o usuário.
+
+## 5. Atualização
+
+```bash
+git pull
+docker compose build
+docker compose up -d
+```
+
+As migrações são aplicadas no start e guardam um backup antes de alterar um
+banco com dados. Confira o log `[banco] Migração N aplicada`.
+
+## 6. Problemas comuns
+
+| Sintoma | Verifique |
+|---|---|
+| Painel não abre | processo, porta 8787, firewall, `MONITOR_BIND` |
+| “Faça login para acessar” em tudo | cookie `psid` expirado ou navegador bloqueando cookies |
+| Login sempre 401 | senha trocada; use **Gerenciar usuários** ou `manutencao reset-senha` |
+| 429 no login | bloqueio por IP/conta; aguarde o tempo indicado |
+| Sem histórico novo | coletor desligado, intervalo alto ou `last_collection` velho |
+| Webhook não chega | URL pública, DNS/HTTPS do destino, `MONITOR_ALLOW_PRIVATE_WEBHOOKS` |
+| Supervisor não responde | porta 8788, arquivo `servidor/supervisor.token` (a página pede o token) |
+| Métricas 403 | defina `MONITOR_METRICS_TOKEN` ou consulte no loopback |
+
+## 7. Contatos e responsabilidades
+
+Preencha no repositório da prefeitura:
+
+- Responsável efetivo pelo sistema:
+- Suplente:
+- Infraestrutura/rede:
+- DPO/encarregado de dados:

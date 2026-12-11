@@ -222,4 +222,3 @@
       else button.disabled = !serverOk();
     });
   }
-

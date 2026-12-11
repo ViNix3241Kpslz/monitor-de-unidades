@@ -1,4 +1,4 @@
-﻿/* ===== app/health.js ===== */
+/* ===== app/health.js ===== */
 /* ============================================================
    Monitor de Unidades — Saúde e estatísticas
    ------------------------------------------------------------
@@ -328,7 +328,7 @@
     }
 
     if (!serverOk) {
-      toast('Servidor offline: não foi possível verificar. Ligue o servidor (iniciar-servidor.bat).', 'warn', 6000);
+      toast('Servidor offline: não foi possível verificar. Ligue o servidor (scripts\\windows\\iniciar-servidor.bat).', 'warn', 6000);
       state.items.forEach(i => {
         if (i.status === 'checking') {
           i.status = 'unknown';

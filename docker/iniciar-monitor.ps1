@@ -93,7 +93,7 @@ try {
   foreach ($l in $listeners) {
     $proc = Get-Process -Id $l.OwningProcess -ErrorAction SilentlyContinue
     if ($proc -and $proc.ProcessName -notmatch 'docker|com\.docker') {
-      Stop-WithError ('A porta 8787 esta em uso por {0} (PID {1}). Feche o servidor local (iniciar-servidor.bat) e tente de novo.' -f $proc.ProcessName, $l.OwningProcess)
+      Stop-WithError ('A porta 8787 esta em uso por {0} (PID {1}). Feche o servidor local (scripts\windows\iniciar-servidor.bat) e tente de novo.' -f $proc.ProcessName, $l.OwningProcess)
     }
   }
 } catch [System.Management.Automation.CommandNotFoundException] {
@@ -119,7 +119,7 @@ if ($vols -notcontains $volumeName) {
 }
 
 Set-Location -LiteralPath $ProjectRoot
-$image = 'monitor-de-unidades:3.9.0'
+$image = 'monitor-de-unidades:3.10.0'
 & $dockerExe image inspect $image *> $null
 $imageExists = ($LASTEXITCODE -eq 0)
 

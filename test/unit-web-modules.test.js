@@ -7,12 +7,12 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 global.window = global.window || {};
-require('../app/ui.js');
-require('../app/monitor-outages.js');
-require('../app/monitor-health.js');
-require('../app/units.js');
-require('../app/units-export.js');
-require('../app/units-ui.js');
+require('../public/app/ui.js');
+require('../public/app/monitor-outages.js');
+require('../public/app/monitor-health.js');
+require('../public/app/units.js');
+require('../public/app/units-export.js');
+require('../public/app/units-ui.js');
 
 const outages = window.MonitorOutages.create({
   state: {},

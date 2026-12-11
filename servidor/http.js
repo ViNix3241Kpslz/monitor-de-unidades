@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* =========================================================================
    Núcleo HTTP: roteador, arquivos estáticos e composição do servidor.
    -------------------------------------------------------------------------
@@ -130,6 +130,13 @@ const AUTH_WRITES = new Set([
   '/api/auth/login', '/api/auth/logout',
 ]);
 const ADMIN_OPEN = new Set(['/api/admin/login', '/api/admin/logout', '/api/admin/session']);
+/* Leituras realmente públicas: só o necessário para a tela de login e o
+   monitoramento externo. Todo o resto de /api exige sessão (A1). */
+const PUBLIC_API = new Set([
+  '/api/health', '/api/status', '/api/metrics',
+  '/api/auth/login', '/api/auth/logout', '/api/auth/me',
+  '/api/admin/login', '/api/admin/logout', '/api/admin/session',
+]);
 
 function createApiHandler(ctx) {
   const router = createRouter();
@@ -146,6 +153,16 @@ function createApiHandler(ctx) {
     if (WRITE_METHODS.has(method) && !AUTH_WRITES.has(p)) {
       const gate = ctx.security.writeGate(req);
       if (!gate.ok) return json(res, gate.code, { ok: false, error: gate.error });
+    }
+
+    /* Leituras: o inventário de IPs e o histórico não são públicos. Exige
+       sessão do painel/admin ou o token do add-in; a lista de exceções é
+       explícita para que esquecer uma rota resulte em 401, não em exposição. */
+    if (!PUBLIC_API.has(p)) {
+      const session = ctx.sessions.getPanelSession(req) || ctx.sessions.getSession(req);
+      if (!session && !ctx.security.tokenAllowed(req)) {
+        return json(res, 401, { ok: false, error: 'Faça login para acessar os dados.' });
+      }
     }
 
     /* Rotas /api/admin/* (exceto login/logout/session) exigem sessão. */
@@ -170,7 +187,7 @@ function createApiHandler(ctx) {
 }
 
 function createHttpServer(ctx) {
-  const serveStatic = createStaticHandler({ root: ctx.config.ROOT, json });
+  const serveStatic = createStaticHandler({ root: ctx.config.PUBLIC_DIR || ctx.config.ROOT, json });
   const handleApi = createApiHandler(ctx);
 
   const server = http.createServer(async (req, res) => {
@@ -184,7 +201,14 @@ function createHttpServer(ctx) {
       if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, url);
       return json(res, 405, { ok: false, error: 'Método não permitido.' });
     } catch (e) {
-      if (!res.headersSent) json(res, e.status || 500, { ok: false, error: e.message || 'Erro interno' });
+      const status = Number(e.status) || 500;
+      /* Erros sem status explícito são internos: o detalhe vai para o log,
+         nunca para o cliente (A8). */
+      if (status >= 500) {
+        console.error('[http] erro interno:', e && e.stack ? e.stack : e);
+      }
+      const message = status >= 500 ? 'Erro interno do servidor.' : (e.message || 'Erro na requisição.');
+      if (!res.headersSent) json(res, status, { ok: false, error: message });
       else try { res.end(); } catch (_) { /* conexão já encerrada */ }
     }
   });

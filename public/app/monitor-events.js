@@ -1,4 +1,4 @@
-﻿/* ===== app/server-control.js ===== */
+/* ===== app/server-control.js ===== */
 /* ============================================================
    Monitor de Unidades — Controle do servidor
    ------------------------------------------------------------
@@ -34,11 +34,16 @@
 
 
   /* ------------------------- Controle do servidor ---------------------- */
+  /* Fala com o servidor principal, que repassa ao supervisor local com o
+     token (A7). O navegador nunca vê o token nem fala com a porta 8788. */
   async function supervisorFetch(path, options = {}) {
     if (!url) throw new Error('controle local indisponível');
-    const res = await fetch(url + path, { ...options, cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return res.json();
+    const res = await fetch(`${API_BASE}/api/admin/supervisor${path}`, {
+      ...options, cache: 'no-store', credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    return data.status || data;
   }
 
   function updateServerModal(s) {
@@ -49,7 +54,7 @@
     if (!s) {
       dot.className = 'srv-dot off';
       $('#srvStatus').textContent = 'Controle indisponível';
-      $('#srvInfo').textContent = 'Inicie pelo atalho iniciar-servidor.bat (supervisor).';
+      $('#srvInfo').textContent = 'Inicie pelo atalho scripts\\windows\\iniciar-servidor.bat (supervisor).';
       start.disabled = true; stop.disabled = true; restart.disabled = true;
       return;
     }

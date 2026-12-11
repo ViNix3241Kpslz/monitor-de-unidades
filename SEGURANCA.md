@@ -1,20 +1,33 @@
-# 🔐 Segurança — Monitor de Unidades 3.9
+# 🔐 Segurança — Monitor de Unidades 3.10
 
 Este documento resume as correções aplicadas sobre os achados da avaliação técnica.
 A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte delas.
 
-## Achados corrigidos
+## Achados da avaliação 3.10 (A1–A8)
+
+| Item | Situação | Como foi resolvido |
+|---|---|---|
+| **A1** Leituras sem autenticação | ✅ Corrigido | `PUBLIC_API` explícita em `http.js`; qualquer outro `/api/*` exige `psid`, `sid` admin ou token do add-in. `/api/status` público só devolve versão/hora. |
+| **A2** Busca no AD sem login | ✅ Corrigido | `/api/domain/search` e `/api/domain/check` exigem `requirePanelAdmin`. |
+| **A3** `X-Forwarded-For` falsificável | ✅ Corrigido | Usa o **último** IP da lista; requisição com XFF nunca é tratada como loopback. |
+| **A4** `TRUST_LOCAL` ligado por padrão | ✅ Corrigido | Padrão `0`; só `MONITOR_TRUST_LOCAL=1` libera o loopback. |
+| **A5** Senha mínima de 4 caracteres | ✅ Corrigido | Mínimo 10, recusa senhas comuns e o nome de usuário (`passwordProblem`). |
+| **A6** Bloqueio só por IP | ✅ Corrigido | Bloqueio progressivo por conta (15 s dobrando até 30 min) além do limite por IP. |
+| **A7** Supervisor sem `Origin`/token | ✅ Corrigido | Token local `servidor/supervisor.token` (0600), `Origin` obrigatório e proxy autenticado no servidor principal. |
+| **A8** Erro interno devolvido ao cliente | ✅ Corrigido | 500 responde mensagem genérica; detalhe vai para o log. |
+
+## Achados da avaliação 3.9 (S1–S12)
 
 | Item | Situação em 3.8 | Como foi resolvido |
 |---|---|---|
-| **S1** Escrita sem autenticação | ✅ Corrigido | `writeGate`: `POST/PUT/PATCH/DELETE` pela rede exigem sessão **admin** do painel (cookie `psid`) ou do `admin.html` (cookie `sid`); na própria máquina o operador local continua liberado. CSRF por `Origin`/`Sec-Fetch-Site`. |
+| **S1** Escrita sem autenticação | ✅ Corrigido | `writeGate`: `POST/PUT/PATCH/DELETE` pela rede exigem sessão **admin** do painel (cookie `psid`) ou do `admin.html` (cookie `sid`); na própria máquina, só com `MONITOR_TRUST_LOCAL=1`. CSRF por `Origin`/`Sec-Fetch-Site`. |
 | **S2** Login do painel só no navegador | ✅ Corrigido | Contas e senhas agora ficam na tabela `panel_users` do SQLite. O login é `POST /api/auth/login`, a sessão é um cookie `HttpOnly` `psid` validado em cada requisição e a gestão de usuários exige sessão admin real. Hashes antigos são aceitos e regravados com **scrypt**. |
 | **S3** CORS `*` | ✅ Corrigido | CORS restrito à própria origem (ou `MONITOR_ALLOWED_ORIGINS`). Origem externa não recebe `Access-Control-Allow-Origin`. |
 | **S4** Senhas expostas | ✅ Corrigido | Senhas removidas do README/admin; senha padrão e temporária exigem troca e **bloqueiam alterações administrativas** até a troca. Reset gera senha aleatória. |
-| **S5** Path traversal / `/SERVIDOR` | ✅ Corrigido | Lista explícita de HTMLs + `app/` + `vendor/`; `..`, `%2F` e variações são recusados. Banco, logs, certs, `.git` e `package.json` não são servidos. |
+| **S5** Path traversal / `/SERVIDOR` | ✅ Corrigido | Lista explícita de HTMLs + `public/app/` + `public/vendor/`; `..`, `%2F` e variações são recusados. Banco, logs, certs, `.git` e `package.json` não são servidos. |
 | **S6** `/api/ping` como scanner | ✅ Corrigido | Pela rede, só sonda IPs já cadastrados; mantém limite por minuto. Na máquina local ainda permite testar um IP novo antes de salvar. |
 | **S7** Certificado do add-in era CA raiz | ✅ Corrigido | Novo certificado `CA:FALSE`, restrito a `localhost`/`127.0.0.1`/`::1`, com `serverAuth`. O antigo foi removido da raiz confiável do usuário. |
-| **S8** SheetJS 0.18.5 com CVEs | ✅ Corrigido | Atualizado para **0.20.3** (`vendor/xlsx.full.min.js`). |
+| **S8** SheetJS 0.18.5 com CVEs | ✅ Corrigido | Atualizado para **0.20.3** (`public/vendor/xlsx.full.min.js`, SHA-256 verificado no CI). |
 | **S9** `/api/status` expunha dados internos | ✅ Corrigido | Removidos caminho do banco, hostname, plataforma, versão do Node e tamanho do banco. Administrador autenticado ainda vê o caminho no admin. |
 | **S10** Sem CSP/X-Frame-Options | ✅ Corrigido | `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`. |
 | **S11** Cookie sem Secure / rate limit sem limpeza | ✅ Corrigido | `Secure` quando HTTPS/`MONITOR_SECURE_COOKIES=1`; mapas de limite são limpos periodicamente; suporte a `X-Forwarded-For` com `MONITOR_TRUST_PROXY=1`. |
@@ -32,7 +45,7 @@ A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte 
 - **Migrações versionadas:** `schema_version` aplica cada mudança uma vez e guarda um backup antes de alterar banco com dados.
 - **Chaves estrangeiras:** `checks`, `checks_hourly` e `incidents` usam `ON DELETE CASCADE`; excluir um IP não deixa histórico órfão.
 - **Modo `file://` removido:** o painel é sempre servido pelo servidor; abrir o HTML direto mostra instruções em vez de uma tela sem dados.
-- **`esc()` único:** o escape de HTML ficou em `app/ui.js`, usado por painel, admin, relatório e usuários.
+- **`esc()` único:** o escape de HTML ficou em `public/app/ui.js`, usado por painel, admin, relatório e usuários.
 - **Ping testável:** a interpretação da saída virou `servidor/lib.js` (testes de Windows/Linux, português/inglês, 0%/50%/100%). A ficha e a lista do `net user` e o LDIF/LDAP também estão no mesmo arquivo.
 - **Supervisor portátil:** os controles só aparecem quando o painel está na máquina do servidor; em acesso remoto eles são ocultados.
 - **Body limit** devolve `413` em vez de derrubar a conexão.
@@ -47,8 +60,8 @@ A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte 
 
 | Variável | Padrão | Uso |
 |---|---|---|
-| `MONITOR_TRUST_LOCAL` | `1` | `0` em rede/Docker: toda escrita exige login do admin ou sessão admin do painel |
-| `MONITOR_TRUST_PROXY` | `0` | `1` só com proxy reverso seu (usa `X-Forwarded-For`) |
+| `MONITOR_TRUST_LOCAL` | `0` | `1` libera escrita no loopback (máquina única, consciente). O `servidor/iniciar.bat` de instalação local define `1`. |
+| `MONITOR_TRUST_PROXY` | `0` | `1` só com proxy reverso seu (usa o último `X-Forwarded-For`) |
 | `MONITOR_SECURE_COOKIES` | `0` | `1` atrás de HTTPS |
 | `MONITOR_ALLOWED_ORIGINS` | vazio | Origens extras do add-in/painel |
 | `MONITOR_ALLOW_PRIVATE_WEBHOOKS` | `0` | `1` para webhook na rede interna |
@@ -60,12 +73,19 @@ A suíte `node --test --test-concurrency=1 "test/**/*.test.js"` cobre boa parte 
 | `MONITOR_LDAP_BIND_DN` | vazio | Conta de bind somente leitura (opcional) |
 | `MONITOR_LDAP_BIND_PASSWORD` | vazio | Senha da conta de bind (opcional) |
 | `MONITOR_LDAP_DOMAIN` | vazio | Nome do domínio exibido (opcional) |
+| `MONITOR_BACKUP_DIR` | ao lado do banco | destino do backup diário |
+| `MONITOR_BACKUP_RETENTION_DAYS` | `7` | cópias mantidas |
+| `MONITOR_BACKUP_HOUR` | `2` | hora local do backup |
+| `MONITOR_AUDIT_RETENTION_DAYS` | `365` | retenção da auditoria (LGPD); `0` desliga |
+| `MONITOR_METRICS_TOKEN` | vazio | Bearer do `/api/metrics` (sem token, só loopback) |
+| `MONITOR_SUPERVISOR_TOKEN` | arquivo 0600 | token do supervisor local |
 
 ## O que ainda merece evolução
 
 1. **HTTPS obrigatório** quando o painel sair do loopback (use proxy reverso e `MONITOR_SECURE_COOKIES=1`).
-2. **Modularização contínua** de `servidor.js` e dos módulos do painel — o parser de ping, o parser LDAP, a leitura do `net user` e o `esc()` já foram extraídos e testados; os arquivos grandes foram divididos para respeitar o teto de 500 linhas.
-3. **Prazo de guarda da auditoria** (LGPD) e backup fora do servidor.
-4. **ESLint/Prettier** — a checagem segue `node --check` + `node --test`; há `.editorconfig` e as decisões em `docs/decisoes.md`, mas não há linter/formatter externo (decisão de não adicionar npm).
+2. **Login via AD como autenticação** (não só vínculo): hoje a senha do painel continua sendo a credencial; validar no LDAP e autorizar por grupo é o próximo passo.
+3. **Coletor em processo separado** (`worker_threads` ou processo filho) para uma varredura pesada não competir com a API.
+4. **Playwright** para fluxos de navegador (login, somente leitura, importação, bloqueio de tela) — hoje há testes de módulos simulados, não de tela real.
+5. **Licença** do software a definir pelo órgão (hoje `UNLICENSED`).
 
 > O add-in do Excel continua funcionando localmente sem token. Em Docker/servidor central, defina `MONITOR_ADDIN_TOKEN` no servidor principal e no proxy do add-in (`office-addin/servir.js` injeta o `Bearer`).

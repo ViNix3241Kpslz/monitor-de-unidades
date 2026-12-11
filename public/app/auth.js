@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
    Monitor de Unidades — Autenticação e perfis de acesso (núcleo)
    ------------------------------------------------------------
    Sessão, armazenamento, API do servidor, menu do usuário e boot.

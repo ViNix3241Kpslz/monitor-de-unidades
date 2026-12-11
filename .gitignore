@@ -1,5 +1,6 @@
 # Dependências e artefatos
 node_modules/
+dist/
 *.7z
 *.zip
 *.log
@@ -7,7 +8,7 @@ node_modules/
 diagnostico.txt
 
 # Relatório de auditoria de segurança (não versionar)
-AVALIACAO-TECNICA.md
+AVALIACAO-TECNICA*.md
 
 # Runtime grande do Windows (baixado/embutido, nunca versionar)
 servidor/node.exe
@@ -19,6 +20,7 @@ servidor/backup-*
 servidor/*.bak-*
 servidor/*.corrompido-*
 servidor/*.antigo-*
+servidor/backups/
 backups/
 
 # Certificados e chaves privadas do add-in
@@ -26,6 +28,9 @@ office-addin/certs/
 office-addin/*.pfx
 *.key
 *.pem
+
+# Token local do supervisor (gerado em runtime)
+servidor/supervisor.token
 
 # Ambiente e sistema
 .env

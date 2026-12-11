@@ -21,9 +21,7 @@ WORKDIR /app
 
 COPY package.json ./
 COPY servidor ./servidor
-COPY app ./app
-COPY vendor ./vendor
-COPY index.html admin.html relatorio.html ./
+COPY public ./public
 
 RUN mkdir -p /data && chown -R node:node /app /data /tmp
 

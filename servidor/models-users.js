@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* =========================================================================
    Modelo de usuários do painel.
    -------------------------------------------------------------------------
@@ -8,6 +8,7 @@
 
 const {
   cleanText, nowIso, verifyPassword, hashPanelPassword, checkPanelPassword,
+  passwordProblem,
 } = require('./lib');
 
 /* ---- users.js ---- */
@@ -130,8 +131,8 @@ function createUsersModel(db, options = {}) {
     }
     const role = data.role === 'admin' ? 'admin' : 'viewer';
     const password = String(data.password ?? '');
-    if (password.length < 4) throw new Error('A senha precisa ter pelo menos 4 caracteres.');
-    if (password.length > 128) throw new Error('A senha pode ter no máximo 128 caracteres.');
+    const problem = passwordProblem(password, username);
+    if (problem) throw new Error(problem);
     if (findByUsername(username)) throw new Error(`O usuário "${username}" já existe.`);
     const domain = cleanPanelDomain(data.domain);
     assertDomainFree(domain);
@@ -186,8 +187,8 @@ function createUsersModel(db, options = {}) {
     if (data.domainName !== undefined) changes.domain_name = cleanText(data.domainName, 80);
     if (data.password !== undefined) {
       const password = String(data.password ?? '');
-      if (password.length < 4) throw new Error('A senha precisa ter pelo menos 4 caracteres.');
-      if (password.length > 128) throw new Error('A senha pode ter no máximo 128 caracteres.');
+      const problem = passwordProblem(password, key);
+      if (problem) throw new Error(problem);
       changes.password_hash = hashPanelPassword(password);
     }
     const fields = Object.keys(changes);

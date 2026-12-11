@@ -7,7 +7,7 @@ const { parseReportDay, fmtDur, startOfDay, startOfWeek, dateKeyLocal } = requir
 const { categorySlug } = require('../servidor/models');
 const { validWebhookUrl } = require('../servidor/services');
 const {
-  hashPassword, verifyPassword, hashPanelPassword, checkPanelPassword,
+  hashPassword, verifyPassword, hashPanelPassword, checkPanelPassword, passwordProblem,
 } = require('../servidor/lib');
 const { mapLimit } = require('../servidor/lib');
 
@@ -106,4 +106,11 @@ test('mapLimit preserva a ordem e respeita o limite de concorrência', async () 
   });
   assert.deepEqual(out, [2, 4, 6, 8, 10, 12, 14, 16]);
   assert.ok(peak <= 3, `concorrência máxima ${peak}`);
+});
+
+test('política de senha recusa curta, comum e com o nome de usuário (A5)', () => {
+  assert.match(passwordProblem('1234'), /10 caracteres/);
+  assert.match(passwordProblem('1234567890'), /comum/);
+  assert.match(passwordProblem('adminForte#2026', 'admin'), /nome de usuário/);
+  assert.equal(passwordProblem('SenhaForte#2026'), '');
 });

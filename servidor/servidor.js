@@ -23,6 +23,7 @@ const { openDatabaseSafe, pruneChecks, removeOrphanHistory } = require('./db');
 const { createStore, initializeStore, createChecksModel } = require('./models');
 const { createReports, createAlerts, createSampler, createDomainService } = require('./services');
 const { createSessionStore, createSecurity, createLimits, createHttpServer } = require('./http');
+const { createMaintenance } = require('./maintenance');
 
 /* Logs em JSON para Docker/coleta externa. Sem a variável, o formato
    legível continua igual. */
@@ -47,7 +48,7 @@ const store = createStore(db, {
 
 /* Base inicial de Caieiras (somente em banco vazio). */
 let base = [];
-try { base = require('../app/base-caieiras.js'); } catch (_) { /* opcional */ }
+try { base = require('../public/app/base-caieiras.js'); } catch (_) { /* opcional */ }
 initializeStore(store, { base, logger: console });
 
 /* Retenção do histórico: amostras cruas por 30 dias; resumo horário por
@@ -101,11 +102,27 @@ const domain = createDomainService({
 });
 
 const sessions = createSessionStore({
+  db,
   users: store.users,
   sessionMs: config.SESSION_MS,
 });
 const security = createSecurity({ config, settings: store.settings, sessions });
 const limits = createLimits();
+const maintenance = createMaintenance({
+  db,
+  config,
+  settings: store.settings,
+  audit: store.audit,
+  alerts,
+  sampler,
+  logger: console,
+});
+
+/* Backup diário consistente (VACUUM INTO), retenção de cópias e de
+   auditoria, e alerta de coleta parada. */
+const maintFirst = setTimeout(() => maintenance.tick(), 60 * 1000);
+if (maintFirst.unref) maintFirst.unref();
+setInterval(() => maintenance.tick(), 15 * 60 * 1000).unref();
 
 /* Envia o resumo diário no horário configurado (padrão 17:00). */
 setInterval(() => alerts.maybeSendDigest(), 30 * 1000).unref();
@@ -123,7 +140,7 @@ const ctx = {
   store,
   checks,
   dbInfo,
-  services: { reports, alerts, sampler, domain },
+  services: { reports, alerts, sampler, domain, maintenance },
   sessions,
   security,
   limits,

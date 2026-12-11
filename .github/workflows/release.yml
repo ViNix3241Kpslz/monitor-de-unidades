@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  publish:
+    name: Imagem e pacote Windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Versão
+        id: ver
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Imagem (minúscula)
+        id: img
+        run: echo "name=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ github.ref_name }}
+            ${{ steps.img.outputs.name }}:latest
+
+      - name: Pacote Windows (inclui node.exe)
+        run: |
+          set -e
+          VERSION="${{ steps.ver.outputs.version }}"
+          mkdir -p dist/monitor
+          cp -r servidor public docs docker office-addin dist/monitor/
+          cp package.json package-lock.json \
+             README.md CHANGELOG.md SEGURANCA.md DEPLOY-DOCKER.md CONTRIBUTING.md \
+             .env.example .dockerignore .editorconfig .gitignore \
+             Dockerfile docker-compose.yml dist/monitor/
+          mkdir -p dist/monitor/scripts/windows
+          cp scripts/windows/*.bat dist/monitor/scripts/windows/
+          rm -rf dist/monitor/office-addin/certs dist/monitor/backups
+          curl -fsSL -o dist/monitor/servidor/node.exe https://nodejs.org/dist/latest-v24.x/win-x64/node.exe
+          cd dist
+          zip -qr "monitor-de-unidades-${VERSION}-windows.zip" monitor
+
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            "dist/monitor-de-unidades-${{ steps.ver.outputs.version }}-windows.zip" \
+            --title "Monitor de Unidades ${{ steps.ver.outputs.version }}" \
+            --generate-notes

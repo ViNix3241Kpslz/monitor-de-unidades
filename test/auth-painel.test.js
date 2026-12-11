@@ -82,7 +82,7 @@ test('admin cria, altera a senha, promove e exclui usuário', async () => {
 
   const created = await admin.req('/api/auth/users', {
     method: 'POST',
-    body: { name: 'Fulano de Tal', username: 'fulano.tal', role: 'viewer', password: 'senha123' },
+    body: { name: 'Fulano de Tal', username: 'fulano.tal', role: 'viewer', password: 'SenhaForte#2026' },
   });
   assert.equal(created.status, 201, JSON.stringify(created.data));
   assert.equal(created.data.item.username, 'fulano.tal');
@@ -94,22 +94,22 @@ test('admin cria, altera a senha, promove e exclui usuário', async () => {
 
   const updated = await admin.req('/api/auth/users/fulano.tal', {
     method: 'PUT',
-    body: { password: 'outraSenha9', role: 'admin' },
+    body: { password: 'OutraForte#2026', role: 'admin' },
   });
   assert.equal(updated.status, 200, JSON.stringify(updated.data));
   assert.equal(updated.data.item.role, 'admin');
 
-  const oldLogin = await panelLogin(app.client(), 'fulano.tal', 'senha123');
+  const oldLogin = await panelLogin(app.client(), 'fulano.tal', 'SenhaForte#2026');
   assert.equal(oldLogin.status, 401);
 
   const novo = app.client();
-  const newLogin = await panelLogin(novo, 'fulano.tal', 'outraSenha9');
+  const newLogin = await panelLogin(novo, 'fulano.tal', 'OutraForte#2026');
   assert.equal(newLogin.status, 200);
   assert.equal(newLogin.data.user.role, 'admin');
 
   const removed = await admin.req('/api/auth/users/fulano.tal', { method: 'DELETE' });
   assert.equal(removed.status, 200);
-  const after = await panelLogin(app.client(), 'fulano.tal', 'outraSenha9');
+  const after = await panelLogin(app.client(), 'fulano.tal', 'OutraForte#2026');
   assert.equal(after.status, 401);
 });
 

@@ -31,15 +31,21 @@ async function startServer(extraEnv = {}) {
   let logs = '';
   const child = spawn(process.execPath, [path.join(SERVER_DIR, 'servidor.js')], {
     cwd: SERVER_DIR,
-    env: {
-      ...process.env,
-      MONITOR_DB: path.join(dir, 'banco.db'),
-      MONITOR_PORT: String(port),
-      MONITOR_HOST: '127.0.0.1',
-      MONITOR_TRUST_LOCAL: '0',
-      MONITOR_OPEN: '0',
-      ...extraEnv,
-    },
+    env: (() => {
+      const env = {
+        ...process.env,
+        MONITOR_DB: path.join(dir, 'banco.db'),
+        MONITOR_PORT: String(port),
+        MONITOR_HOST: '127.0.0.1',
+        MONITOR_TRUST_LOCAL: '0',
+        MONITOR_OPEN: '0',
+      };
+      for (const [k, v] of Object.entries(extraEnv)) {
+        if (v === null || v === undefined) delete env[k];
+        else env[k] = String(v);
+      }
+      return env;
+    })(),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', d => { logs += d; });

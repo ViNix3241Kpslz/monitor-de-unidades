@@ -62,7 +62,7 @@ docker compose ps
 docker compose logs -f monitor
 ```
 
-Antes de subir, **pare o servidor local** que estiver na porta 8787 (feche a janela do `iniciar-servidor.bat` ou use o supervisor). O contêiner publica a mesma porta.
+Antes de subir, **pare o servidor local** que estiver na porta 8787 (feche a janela do `scripts\windows\iniciar-servidor.bat` ou use o supervisor). O contêiner publica a mesma porta.
 
 > No Windows, depois de instalar o Docker Desktop e **reiniciar o PC**, rode uma vez:
 > ```powershell
@@ -131,7 +131,7 @@ O script `docker\Migrar para Outro PC.bat` faz a migração em duas etapas, sem 
 
 - instala o WSL 2 e o Docker Desktop via `winget` (se ainda não existirem);
 - abre o Docker Desktop e espera o motor ficar pronto;
-- constrói a imagem `monitor-de-unidades:3.9.0` a partir do código (não é preciso exportar imagem);
+- constrói a imagem `monitor-de-unidades:3.10.0` a partir do código (não é preciso exportar imagem);
 - importa `servidor\banco.db` para o volume `monitor-unidades_monitor-data`;
 - sobe o painel, espera o healthcheck e abre `http://127.0.0.1:8787/`;
 - recria os atalhos **Monitor de Unidades** e **Parar Monitor de Unidades** na Área de Trabalho.
@@ -209,6 +209,11 @@ MONITOR_ALLOWED_ORIGINS=https://monitor.prefeitura.local
 | `MONITOR_LDAP_DOMAIN` | vazio | Nome do domínio exibido no painel (opcional) |
 | `MONITOR_RAW_RETENTION_DAYS` | `30` | Dias de amostras cruas (gráficos de 24h/7d/30d) |
 | `MONITOR_HOURLY_RETENTION_DAYS` | `400` | Dias do resumo horário (relatório de quedas, até ~13 meses) |
+| `MONITOR_AUDIT_RETENTION_DAYS` | `365` | Retenção da auditoria (LGPD); `0` desliga |
+| `MONITOR_BACKUP_RETENTION_DAYS` | `7` | Cópias diárias mantidas |
+| `MONITOR_BACKUP_HOUR` | `2` | Hora local a partir da qual o backup diário roda |
+| `MONITOR_BACKUP_DIR` | ao lado do banco | Destino das cópias (ex.: `/data/backups`) |
+| `MONITOR_METRICS_TOKEN` | vazio | Bearer do `/api/metrics`; sem token, só loopback |
 | `TZ` | `America/Sao_Paulo` | Fuso dos horários e relatórios |
 
 > **Atenção:** com `MONITOR_TRUST_LOCAL=0`, a gravação pela rede exige sessão admin do painel (`admin`/senha do painel) ou do `admin.html`. Troque a senha padrão do `admin.html` no primeiro acesso.
@@ -281,11 +286,13 @@ do ping (Windows/Linux, português/inglês, 0%/50%/100% de perda).
 
 | Sintoma | Causa provável | Solução |
 |---|---|---|
-| `port is already allocated` | Servidor local ainda na 8787 | Feche o `iniciar-servidor.bat` ou troque `MONITOR_PORT` no `.env` |
+| `port is already allocated` | Servidor local ainda na 8787 | Feche o `scripts\windows\iniciar-servidor.bat` ou troque `MONITOR_PORT` no `.env` |
 | Container reinicia sozinho | Banco sem permissão ou migração falhou | `docker compose logs monitor`; confira o dono do volume (`node`, UID 1000) |
 | Todos os IPs offline | ICMP bloqueado ou rede do contêiner diferente | Teste `docker exec ... ping`; use TCP/SMTP no cadastro |
 | Painel abre, mas não grava (401) | `MONITOR_TRUST_LOCAL=0` sem login | Entre no painel ou no `/admin.html` |
-| Sessão cai a cada reinício | Sessões do painel ficam em memória | Comportamento esperado; faça login de novo |
+| Sessão cai após muito tempo | Expiração de 8h ou bloqueio por inatividade no navegador | Faça login de novo |
+| Métricas 403 | Sem token fora do loopback | Defina `MONITOR_METRICS_TOKEN` e use `Authorization: Bearer` |
+| Backup não aparece | Hora configurada ainda não chegou | `MONITOR_BACKUP_HOUR`; o evento fica na auditoria |
 | Add-in não grava no servidor central | Falta token | Defina o mesmo `MONITOR_ADDIN_TOKEN` no servidor e no proxy do add-in |
 | Aviso de senha padrão do admin | `admin.html` ainda com `admin123` | Troque em **Admin → Configurações** |
 
@@ -299,3 +306,64 @@ do ping (Windows/Linux, português/inglês, 0%/50%/100% de perda).
 - [ ] Firewall liberando só ICMP/portas monitoradas
 - [ ] Testar a restauração de um backup
 - [ ] Monitorar o próprio monitor (checagem externa em `/api/health`)
+
+## 12. Backup agendado, restauração e métricas
+
+O servidor grava um backup consistente (`VACUUM INTO`) todo dia após
+`MONITOR_BACKUP_HOUR` (padrão 2h), em `MONITOR_BACKUP_DIR` (padrão: pasta
+`backups/` ao lado do banco), mantendo `MONITOR_BACKUP_RETENTION_DAYS` cópias.
+O evento aparece na auditoria como `backup_automatico` ou `backup_falhou`.
+
+**Fora do servidor:** copie a pasta de backups para um compartilhamento de rede
+ou para o sistema de backup da infraestrutura. Backup no mesmo disco não
+protege contra perda da VM.
+
+**Teste de restauração (trimestral):**
+
+```bash
+docker compose stop monitor
+docker run --rm -v monitor-unidades_monitor-data:/data -v "$PWD/backups:/backup" alpine:3.20 \
+  sh -c 'cp /backup/monitor-AAAA-MM-DD*.db /data/banco.db && rm -f /data/banco.db-wal /data/banco.db-shm'
+docker compose start monitor
+curl -fsS http://127.0.0.1:8787/api/health
+```
+
+Registre a data e quem testou. Restaure também em uma VM separada, não só no
+servidor de produção.
+
+**Métricas:** `/api/metrics` no formato Prometheus. Sem token, só responde no
+loopback. Em rede:
+
+```env
+MONITOR_METRICS_TOKEN=um-segredo-longo
+```
+
+```yaml
+# prometheus.yml
+scrape_configs:
+  - job_name: monitor-unidades
+    authorization:
+      credentials: um-segredo-longo
+    static_configs:
+      - targets: ['10.0.0.10:8787']
+```
+
+Alerta sugerido: `time() - monitor_last_collection_timestamp_seconds > 600`.
+Configure também uma checagem **externa** de `/api/health` em outra máquina
+(cron/Zabbix); o processo não consegue avisar que ele mesmo caiu.
+
+**LGPD:** `MONITOR_AUDIT_RETENTION_DAYS` (padrão 365) limita a auditoria.
+Defina o prazo com o DPO e registre em `docs/operacao.md`.
+
+## 13. Atualização para a 3.10
+
+1. Faça backup do volume.
+2. `docker compose build && docker compose up -d`.
+3. A migração 5 cria a tabela `sessions`; as sessões passam a sobreviver a
+   reinícios (antes eram só em memória).
+4. O login do `admin.html` usa a conta admin do painel; a senha antiga do
+   `admin.html` continua válida até a primeira troca em **Admin → Senha**.
+5. `GET /api/*` agora exige sessão. Se algum script/integração lia a API sem
+   login, use a sessão do painel ou `MONITOR_ADDIN_TOKEN`.
+6. Se o painel estiver atrás de proxy, confira `MONITOR_TRUST_PROXY=1` e
+   `MONITOR_SECURE_COOKIES=1`. O `X-Forwarded-For` agora usa o último IP.

@@ -3,6 +3,10 @@ chcp 65001 >nul 2>&1
 title Monitor de Unidades - Servidor + Banco de Dados
 cd /d "%~dp0"
 
+rem Instalacao de uma maquina so: o add-in local e os atalhos continuam
+rem gravando sem login. Em rede/Docker o padrao permanece 0 (exige sessao).
+set "MONITOR_TRUST_LOCAL=1"
+
 if not exist "%~dp0node.exe" (
   echo.
   echo  [ERRO] node.exe nao foi encontrado nesta pasta:
@@ -37,7 +41,7 @@ if errorlevel 1 (
   echo    2^) Windows 7 ou 8 - o Node 24 exige Windows 10 ou 11.
   echo    3^) Antivirus ou politica da empresa bloqueando o node.exe.
   echo.
-  echo  Rode o diagnostico.bat na pasta do projeto e envie o
+  echo  Rode scripts\windows\diagnostico.bat e envie o
   echo  arquivo diagnostico.txt para o suporte.
   echo.
   pause
@@ -98,6 +102,6 @@ if exist "%~dp0supervisor.js" (
 )
 
 echo.
-echo Servidor encerrado. Se apareceu algum erro acima, rode o diagnostico.bat.
+echo Servidor encerrado. Se apareceu algum erro acima, rode scripts\windows\diagnostico.bat.
 echo Pressione qualquer tecla para sair.
 pause >nul

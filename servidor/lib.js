@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* =========================================================================
    Utilit?rios, configura??o e sondas do servidor.
    -------------------------------------------------------------------------
@@ -15,19 +15,21 @@ const crypto = require('crypto');
 /* ---- config.js ---- */
 const SERVER_DIR = __dirname;
 const ROOT = path.resolve(__dirname, '..');
+const PUBLIC_DIR = path.join(ROOT, 'public');
 const HOST = process.env.MONITOR_HOST || '127.0.0.1';
 const PORT = Number(process.env.MONITOR_PORT || 8787);
 const DB_PATH = process.env.MONITOR_DB
   ? path.resolve(process.env.MONITOR_DB)
   : path.join(__dirname, 'banco.db');
-const VERSION = '3.9.0';
+const VERSION = '3.10.0';
 const STARTED_AT = Date.now();
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const MAX_BODY = 10 * 1024 * 1024;
 
-/* Segurança: por padrão só a própria máquina (loopback) grava sem sessão.
-   Em Docker/rede, use MONITOR_TRUST_LOCAL=0 e autentique no admin. */
-const TRUST_LOCAL = process.env.MONITOR_TRUST_LOCAL !== '0';
+/* Segurança: por padrão NENHUMA escrita é liberada sem sessão, nem no
+   loopback. Para uma instalação de máquina única, defina
+   MONITOR_TRUST_LOCAL=1 conscientemente. */
+const TRUST_LOCAL = process.env.MONITOR_TRUST_LOCAL === '1';
 const SECURE_COOKIES = process.env.MONITOR_SECURE_COOKIES === '1';
 /* Só confie em X-Forwarded-For quando houver um proxy reverso seu na frente. */
 const TRUST_PROXY = process.env.MONITOR_TRUST_PROXY === '1';
@@ -70,6 +72,14 @@ const HOURLY_RETENTION_DAYS = Math.max(RAW_RETENTION_DAYS, Number(process.env.MO
 
 /* Webhooks: por padrão só endereços públicos (evita SSRF para a rede local). */
 const ALLOW_PRIVATE_WEBHOOKS = process.env.MONITOR_ALLOW_PRIVATE_WEBHOOKS === '1';
+
+/* Operação: backup diário consistente, retenção de cópias e da auditoria
+   (LGPD) e token opcional para o /api/metrics do Prometheus. */
+const BACKUP_DIR = String(process.env.MONITOR_BACKUP_DIR || '').trim();
+const BACKUP_RETENTION_DAYS = Math.max(1, Number(process.env.MONITOR_BACKUP_RETENTION_DAYS) || 7);
+const BACKUP_HOUR = Math.min(23, Math.max(0, Number(process.env.MONITOR_BACKUP_HOUR ?? 2)));
+const AUDIT_RETENTION_DAYS = Math.max(0, Number(process.env.MONITOR_AUDIT_RETENTION_DAYS ?? 365));
+const METRICS_TOKEN = String(process.env.MONITOR_METRICS_TOKEN || '').trim();
 
 /* ---- lib/time.js ---- */
 const nowIso = () => new Date().toISOString();
@@ -200,17 +210,43 @@ function checkPanelPassword(password, stored) {
   return { ok: false, legacy: false };
 }
 
+/* Política mínima de senha (A5). Vale para criação, troca pelo painel e
+   troca da senha do admin. As senhas de fábrica continuam válidas para
+   login até serem trocadas, mas não podem ser reutilizadas. */
+const WEAK_PASSWORDS = new Set([
+  'admin', 'admin123', 'admin@123', 'administrador', 'senha', 'senha123',
+  'senha@123', 'password', 'password1', '1234', '12345', '123456',
+  '1234567', '12345678', '123456789', '1234567890', 'qwerty', 'qwerty123',
+  'abc123', 'abcd1234', 'mudar123', 'monitor', 'monitor123', 'prefeitura',
+  'caieiras', 'brasil', '1q2w3e4r', 'p@ssw0rd',
+]);
+
+function passwordProblem(password, username = '') {
+  const pw = String(password ?? '');
+  if (pw.length < 10) return 'A senha precisa ter pelo menos 10 caracteres.';
+  if (pw.length > 128) return 'A senha pode ter no máximo 128 caracteres.';
+  const lower = pw.toLowerCase();
+  if (WEAK_PASSWORDS.has(lower)) return 'Esta senha é comum demais. Escolha outra.';
+  if (username && lower.includes(String(username).toLowerCase())) {
+    return 'A senha não pode conter o nome de usuário.';
+  }
+  if (new Set(lower).size < 4) return 'Use uma senha com mais variedade de caracteres.';
+  return '';
+}
+
 
 const netLib = require('./lib-net');
 
 module.exports = {
-  SERVER_DIR, ROOT, HOST, PORT, DB_PATH, VERSION, STARTED_AT, SESSION_MS, MAX_BODY,
+  SERVER_DIR, ROOT, PUBLIC_DIR, HOST, PORT, DB_PATH, VERSION, STARTED_AT, SESSION_MS, MAX_BODY,
   TRUST_LOCAL, SECURE_COOKIES, TRUST_PROXY, ADDIN_TOKEN,
   LDAP_URL, LDAP_BASE, LDAP_BIND_DN, LDAP_BIND_PASSWORD, LDAP_DOMAIN,
   JOURNAL_MODE, EXTRA_ORIGINS, DEFAULT_CATEGORIES, PROBE_MODES,
   RAW_RETENTION_DAYS, HOURLY_RETENTION_DAYS, ALLOW_PRIVATE_WEBHOOKS,
+  BACKUP_DIR, BACKUP_RETENTION_DAYS, BACKUP_HOUR, AUDIT_RETENTION_DAYS, METRICS_TOKEN,
   nowIso, fmtDur, startOfDay, startOfWeek, dateKeyLocal, parseReportDay,
   configureJsonLogs, validTarget, cleanText, validateUnitIp,
   hashPassword, verifyPassword, hashPanelPassword, checkPanelPassword,
+  passwordProblem, WEAK_PASSWORDS,
   ...netLib,
 };

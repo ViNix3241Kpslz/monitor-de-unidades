@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* =========================================================================
    Rotas da API, na ordem em que são registradas: status/abas, ping, domínio,
    unidades, relatórios, autenticação do painel e administração.
@@ -18,10 +18,11 @@ const {
 } = require('./lib');
 
 const { registerAuth, registerAdmin } = require('./routes-admin');
+const { registerSupervisor } = require('./routes-supervisor');
 
 /* ---- routes/status.js ---- */
 function registerStatus(router, ctx) {
-  const { config, store, services, dbInfo } = ctx;
+  const { config, store, services, dbInfo, sessions } = ctx;
   const { settings, units, categories } = store;
   const { sampler } = services;
 
@@ -29,12 +30,67 @@ function registerStatus(router, ctx) {
     return json(res, 200, { ok: true, time: new Date().toISOString() });
   });
 
-  /* Público (sem dados internos: caminho do banco, host, versões). */
+  /* Métricas para Prometheus (item 8 do plano). Sem token, só loopback. */
+  router.get('/api/metrics', (req, res) => {
+    const wanted = config.METRICS_TOKEN;
+    if (wanted) {
+      const got = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      if (got !== wanted) return json(res, 403, { ok: false, error: 'Token de métricas inválido.' });
+    } else if (!ctx.security.isLoopback(req)) {
+      return json(res, 403, { ok: false, error: 'Métricas disponíveis apenas na máquina local (defina MONITOR_METRICS_TOKEN).' });
+    }
+    const last = Number(sampler.state.lastAt) || 0;
+    const lines = [
+      '# HELP monitor_up Servidor do monitor em execução.',
+      '# TYPE monitor_up gauge',
+      'monitor_up 1',
+      '# HELP monitor_uptime_seconds Tempo desde o início do processo.',
+      '# TYPE monitor_uptime_seconds gauge',
+      `monitor_uptime_seconds ${Math.round(process.uptime())}`,
+      '# HELP monitor_units Unidades cadastradas.',
+      '# TYPE monitor_units gauge',
+      `monitor_units ${units.countUnits()}`,
+      '# HELP monitor_targets IPs monitorados.',
+      '# TYPE monitor_targets gauge',
+      `monitor_targets ${units.countTargets()}`,
+      '# HELP monitor_sampler_enabled Coletor automático ligado (1/0).',
+      '# TYPE monitor_sampler_enabled gauge',
+      `monitor_sampler_enabled ${sampler.enabled() ? 1 : 0}`,
+      '# HELP monitor_sampler_interval_seconds Intervalo do coletor.',
+      '# TYPE monitor_sampler_interval_seconds gauge',
+      `monitor_sampler_interval_seconds ${sampler.seconds()}`,
+      '# HELP monitor_last_collection_timestamp_seconds Última coleta (epoch). 0 = nunca.',
+      '# TYPE monitor_last_collection_timestamp_seconds gauge',
+      `monitor_last_collection_timestamp_seconds ${last ? Math.floor(last / 1000) : 0}`,
+      '# HELP monitor_targets_online Alvos online na última coleta.',
+      '# TYPE monitor_targets_online gauge',
+      `monitor_targets_online ${Number(sampler.state.lastOnline) || 0}`,
+      '# HELP monitor_scan_duration_seconds Duração da última coleta.',
+      '# TYPE monitor_scan_duration_seconds gauge',
+      `monitor_scan_duration_seconds ${(Number(sampler.state.lastDuration) || 0) / 1000}`,
+    ];
+    const body = lines.join('\n') + '\n';
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; version=0.0.4; charset=utf-8',
+      'Content-Length': Buffer.byteLength(body),
+      'Cache-Control': 'no-store',
+    });
+    res.end(body);
+  });
+
+  /* Público apenas com o mínimo para a tela de login. Os contadores e o
+     estado do coletor só aparecem para quem tem sessão (A1). */
   router.get('/api/status', (req, res) => {
-    return json(res, 200, {
-      ok: true, version: config.VERSION, app: settings.get('app_name', 'Monitor de Unidades'),
-      items: units.countUnits(), units: units.countUnits(), targets: units.countTargets(),
+    const base = {
+      ok: true, version: config.VERSION,
+      app: settings.get('app_name', 'Monitor de Unidades'),
       time: new Date().toISOString(), db: true,
+    };
+    const session = sessions.getPanelSession(req) || sessions.getSession(req);
+    if (!session) return json(res, 200, base);
+    return json(res, 200, {
+      ...base,
+      items: units.countUnits(), units: units.countUnits(), targets: units.countTargets(),
       dbMode: dbInfo.mode, baseSeeded: settings.get('base_seeded', '') === '1',
       supervisor: process.env.MONITOR_SUPERVISOR !== '0',
       sampler: sampler.enabled(), samplerInterval: sampler.seconds(),
@@ -119,7 +175,7 @@ function registerPing(router, ctx) {
 
 /* ---- routes/domain.js ---- */
 function registerDomain(router, ctx) {
-  const { config, services, limits } = ctx;
+  const { config, services, limits, sessions } = ctx;
   const domain = services.domain;
 
   router.get('/api/domain/whoami', (req, res) => {
@@ -141,6 +197,8 @@ function registerDomain(router, ctx) {
   });
 
   router.post('/api/domain/check', async (req, res, { clientIp }) => {
+    const a = sessions.requirePanelAdmin(req);
+    if (!a.ok) return json(res, a.code, { ok: false, found: false, error: a.error });
     if (!limits.domain.allow(clientIp)) {
       return json(res, 429, { ok: false, found: false, error: 'Muitas consultas ao domínio. Aguarde um minuto.' });
     }
@@ -164,6 +222,8 @@ function registerDomain(router, ctx) {
   });
 
   router.get('/api/domain/search', async (req, res, { url, clientIp }) => {
+    const a = sessions.requirePanelAdmin(req);
+    if (!a.ok) return json(res, a.code, { ok: false, items: [], error: a.error });
     if (!limits.domain.allow(clientIp)) {
       return json(res, 429, { ok: false, items: [], error: 'Muitas consultas ao domínio. Aguarde um minuto.' });
     }
@@ -392,6 +452,7 @@ function registerRoutes(router, ctx) {
   registerReports(router, ctx);
   registerAuth(router, ctx);
   registerAdmin(router, ctx);
+  registerSupervisor(router, ctx);
 }
 
 module.exports = {

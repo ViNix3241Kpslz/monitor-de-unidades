@@ -2,16 +2,17 @@
 setlocal EnableExtensions
 chcp 65001 >nul 2>&1
 title Diagnostico - Monitor de Unidades
-cd /d "%~dp0"
+set "ROOT=%~dp0..\.."
+cd /d "%ROOT%"
 
-set "OUT=%~dp0diagnostico.txt"
-set "NODE=%~dp0servidor\node.exe"
+set "OUT=%ROOT%\diagnostico.txt"
+set "NODE=%ROOT%\servidor\node.exe"
 set "ERROS=0"
 
 echo ============================================================ > "%OUT%"
 echo  Monitor de Unidades - diagnostico >> "%OUT%"
 echo  Gerado em %DATE% %TIME% >> "%OUT%"
-echo  Pasta: %~dp0 >> "%OUT%"
+echo  Pasta: %ROOT%\ >> "%OUT%"
 echo ============================================================ >> "%OUT%"
 echo. >> "%OUT%"
 
@@ -26,7 +27,7 @@ echo. >> "%OUT%"
 
 echo [2/7] Conferindo os arquivos...
 echo --- 2. Arquivos essenciais --- >> "%OUT%"
-for %%F in ("servidor\node.exe" "servidor\servidor.js" "servidor\supervisor.js" "servidor\banco.db" "vendor\xlsx.full.min.js" "index.html" "admin.html") do (
+for %%F in ("servidor\node.exe" "servidor\servidor.js" "servidor\supervisor.js" "servidor\banco.db" "public\vendor\xlsx.full.min.js" "public\index.html" "public\admin.html") do (
   if exist "%%~F" (
     for %%S in ("%%~F") do echo   OK    %%~F  ^(%%~zS bytes^) >> "%OUT%"
   ) else (
@@ -56,16 +57,16 @@ echo. >> "%OUT%"
 
 echo [4/7] Testando a pasta e o banco...
 echo --- 4. Gravacao e banco --- >> "%OUT%"
-echo teste> "%~dp0diagnostico-escrita.tmp" 2>>"%OUT%"
-if exist "%~dp0diagnostico-escrita.tmp" (
+echo teste> "%ROOT%\diagnostico-escrita.tmp" 2>>"%OUT%"
+if exist "%ROOT%\diagnostico-escrita.tmp" (
   echo   OK: a pasta permite gravar arquivos. >> "%OUT%"
-  del "%~dp0diagnostico-escrita.tmp" >nul 2>&1
+  del "%ROOT%\diagnostico-escrita.tmp" >nul 2>&1
 ) else (
   echo   FALHOU: a pasta esta somente leitura ou sem permissao. >> "%OUT%"
   set /a ERROS+=1
 )
-if exist "%~dp0servidor\banco.db" (
-  "%NODE%" -e "try { const { DatabaseSync } = require('node:sqlite'); const d = new DatabaseSync(process.argv[1], { readOnly: true }); const u = d.prepare('SELECT COUNT(*) AS c FROM units').get().c; const i = d.prepare('SELECT COUNT(*) AS c FROM unit_ips').get().c; console.log('banco OK: ' + u + ' unidades e ' + i + ' IP(s)'); d.close(); } catch (e) { console.log('banco FALHOU: ' + e.message); process.exit(1); }" "%~dp0servidor\banco.db" >> "%OUT%" 2>&1
+if exist "%ROOT%\servidor\banco.db" (
+  "%NODE%" -e "try { const { DatabaseSync } = require('node:sqlite'); const d = new DatabaseSync(process.argv[1], { readOnly: true }); const u = d.prepare('SELECT COUNT(*) AS c FROM units').get().c; const i = d.prepare('SELECT COUNT(*) AS c FROM unit_ips').get().c; console.log('banco OK: ' + u + ' unidades e ' + i + ' IP(s)'); d.close(); } catch (e) { console.log('banco FALHOU: ' + e.message); process.exit(1); }" "%ROOT%\servidor\banco.db" >> "%OUT%" 2>&1
   if errorlevel 1 set /a ERROS+=1
 ) else (
   echo   banco.db nao existe: o servidor criara um novo com a base de Caieiras. >> "%OUT%"
@@ -85,7 +86,7 @@ echo. >> "%OUT%"
 
 echo [7/7] Lendo o servidor.log...
 echo --- 7. servidor.log (ultimas 25 linhas) --- >> "%OUT%"
-if exist "%~dp0servidor\servidor.log" (
+if exist "%ROOT%\servidor\servidor.log" (
   powershell -NoProfile -Command "Get-Content -Path 'servidor\servidor.log' -Tail 25" >> "%OUT%" 2>&1
 ) else (
   echo   servidor.log ainda nao existe: o servidor nunca chegou a iniciar. >> "%OUT%"

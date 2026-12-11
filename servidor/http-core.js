@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* =========================================================================
    Núcleo HTTP: utilidades, limites, segurança e sessões.
    -------------------------------------------------------------------------
@@ -61,7 +61,7 @@ function securityHeaders(res) {
   res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
   res.setHeader('Content-Security-Policy',
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
-    "script-src 'self'; connect-src 'self' http://127.0.0.1:8788 http://localhost:8788; " +
+    "script-src 'self'; connect-src 'self'; " +
     "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
 }
 
@@ -172,21 +172,60 @@ function createBurstLimiter(options = {}) {
   return { allow, sweep, map };
 }
 
+/* Bloqueio por CONTA (além do bloqueio por IP): depois de 3 erros, a espera
+   dobra a cada tentativa, até 30 minutos. Evita ataque distribuído (A6) sem
+   permitir que um atacante bloqueie a conta para sempre. */
+function createAccountLimiter(options = {}) {
+  const baseMs = options.baseMs || 15 * 1000;
+  const maxMs = options.maxMs || 30 * 60 * 1000;
+  const map = new Map(); // conta -> { count, until, seen }
+
+  function retryAfter(key) {
+    const a = map.get(key);
+    if (!a || !a.until) return 0;
+    return a.until > Date.now() ? a.until - Date.now() : 0;
+  }
+
+  function fail(key) {
+    const a = map.get(key) || { count: 0, until: 0, seen: 0 };
+    a.count++;
+    a.seen = Date.now();
+    if (a.count >= 3) {
+      a.until = Date.now() + Math.min(maxMs, baseMs * (2 ** Math.min(7, a.count - 3)));
+    }
+    map.set(key, a);
+    return retryAfter(key);
+  }
+
+  function reset(key) { map.delete(key); }
+
+  function sweep(now = Date.now()) {
+    for (const [k, v] of map) {
+      if (!v) { map.delete(k); continue; }
+      if (v.until < now && v.seen < now - 60 * 60 * 1000) map.delete(k);
+    }
+  }
+
+  return { retryAfter, fail, reset, sweep, map };
+}
+
 /* ---- limits.js ---- */
 function createLimits() {
   const adminLogin = createFailLimiter({ max: 8, windowMs: 10 * 60 * 1000 });
   const panelLogin = createFailLimiter({ max: 5, windowMs: 60 * 1000 });
   const domain = createBurstLimiter({ max: 40, windowMs: 60 * 1000 });
   const ping = createBurstLimiter({ max: 80, windowMs: 60 * 1000 });
+  const panelAccount = createAccountLimiter();
 
   function sweep(now = Date.now()) {
     adminLogin.sweep(now);
     panelLogin.sweep(now);
     domain.sweep(now);
     ping.sweep(now);
+    panelAccount.sweep(now);
   }
 
-  return { adminLogin, panelLogin, domain, ping, sweep };
+  return { adminLogin, panelLogin, domain, ping, panelAccount, sweep };
 }
 
 
@@ -205,11 +244,23 @@ function createSecurity(options = {}) {
 
   function forwardedIp(req) {
     if (!trustProxy) return '';
-    const raw = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    /* Proxies (Nginx/Caddy) ACRESCENTAM o IP real ao final da lista; o
+       primeiro valor é controlado pelo cliente. Usar o último impede que
+       um X-Forwarded-For: 127.0.0.1 forjado libere escrita local. */
+    const list = String(req.headers['x-forwarded-for'] || '')
+      .split(',').map(s => s.trim()).filter(Boolean);
+    const raw = list.length ? list[list.length - 1] : '';
     return raw.replace(/^::ffff:/i, '');
   }
 
+  function hasForwarded(req) {
+    return trustProxy && String(req.headers['x-forwarded-for'] || '').trim() !== '';
+  }
+
   function isLoopback(req) {
+    /* Requisição que passou por proxy nunca é tratada como "operador local",
+       mesmo que o proxy esteja na própria máquina. */
+    if (hasForwarded(req)) return false;
     const ip = trustProxy ? forwardedIp(req) : (req.socket.remoteAddress || '');
     return LOOPBACK.has(ip);
   }
@@ -270,30 +321,95 @@ function createSecurity(options = {}) {
 /* ---- sessions.js ---- */
 function createSessionStore(options = {}) {
   const users = options.users;
+  const db = options.db || null;
   const sessionMs = options.sessionMs || 8 * 60 * 60 * 1000;
-  const sessions = new Map(); // token -> { expires }
-  const panelSessions = new Map(); // token -> { username, role, expires, since, lastSeen }
+  /* Mapas mantidos como espelho/fallback (testes unitários sem banco). */
+  const sessions = new Map();
+  const panelSessions = new Map();
+
+  function hashToken(token) {
+    return crypto.createHash('sha256').update(String(token)).digest('hex');
+  }
+
+  function insert(kind, token, data) {
+    if (kind === 'admin') sessions.set(token, { expires: data.expires });
+    else panelSessions.set(token, data);
+    if (!db) return;
+    db.prepare(`
+      INSERT INTO sessions (token_hash, kind, username, role, expires_ms, created_ms, last_seen_ms, remember)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(token_hash) DO UPDATE SET
+        expires_ms = excluded.expires_ms, role = excluded.role,
+        last_seen_ms = excluded.last_seen_ms, remember = excluded.remember
+    `).run(
+      hashToken(token), kind, data.username || '', data.role || '',
+      data.expires, data.since || Date.now(), data.lastSeen || Date.now(),
+      data.remember ? 1 : 0,
+    );
+  }
+
+  function load(kind, token, now) {
+    if (!token) return null;
+    if (!db) {
+      const map = kind === 'admin' ? sessions : panelSessions;
+      const s = map.get(token);
+      if (!s) return null;
+      if (s.expires < now) { map.delete(token); return null; }
+      return { token, ...s };
+    }
+    const row = db.prepare(`
+      SELECT * FROM sessions WHERE token_hash = ? AND kind = ?
+    `).get(hashToken(token), kind);
+    if (!row) return null;
+    if (row.expires_ms < now) {
+      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(row.token_hash);
+      return null;
+    }
+    db.prepare('UPDATE sessions SET last_seen_ms = ? WHERE token_hash = ?').run(now, row.token_hash);
+    return {
+      token,
+      username: row.username,
+      role: row.role,
+      expires: row.expires_ms,
+      since: row.created_ms,
+      lastSeen: now,
+      remember: !!row.remember,
+    };
+  }
 
   function createSession() {
     const token = crypto.randomBytes(24).toString('hex');
-    sessions.set(token, { expires: Date.now() + sessionMs });
+    const now = Date.now();
+    insert('admin', token, { expires: now + sessionMs, since: now, lastSeen: now });
     return token;
+  }
+
+  function activeUser(username) {
+    if (!users || typeof users.findByUsername !== 'function') return null;
+    const row = users.findByUsername(username);
+    return row && !row.disabled ? row : null;
   }
 
   function getSession(req) {
     const cookies = parseCookies(req.headers.cookie || '');
-    const token = cookies.sid;
-    if (!token) return null;
-    const s = sessions.get(token);
-    if (!s) return null;
-    if (s.expires < Date.now()) { sessions.delete(token); return null; }
-    return { token, ...s };
+    const now = Date.now();
+    const admin = load('admin', cookies.sid, now);
+    if (admin) return admin;
+    /* Unificação: uma sessão admin do painel (psid) também vale para as
+       rotas /api/admin/*, evitando dois logins para a mesma pessoa. O perfil
+       é relido do banco para que bloquear o usuário encerre o acesso na hora. */
+    const panel = load('panel', cookies.psid, now);
+    if (!panel) return null;
+    const row = activeUser(panel.username);
+    if (!row) { destroy(panel.token); return null; }
+    panel.role = row.role;
+    return panel.role === 'admin' ? panel : null;
   }
 
   function createPanelSession(username, role, remember) {
     const token = crypto.randomBytes(24).toString('hex');
     const now = Date.now();
-    panelSessions.set(token, {
+    insert('panel', token, {
       username, role,
       expires: now + sessionMs,
       since: now,
@@ -305,18 +421,18 @@ function createSessionStore(options = {}) {
 
   function getPanelSession(req) {
     const cookies = parseCookies(req.headers.cookie || '');
-    const token = cookies.psid;
-    if (!token) return null;
-    const s = panelSessions.get(token);
+    const now = Date.now();
+    const s = load('panel', cookies.psid, now);
     if (!s) return null;
-    if (s.expires < Date.now()) { panelSessions.delete(token); return null; }
     /* Desativar/excluir o usuário encerra a sessão na hora; mudanças de perfil
        também passam a valer sem precisar esperar o próximo login. */
-    const row = users.findByUsername(s.username);
-    if (!row || row.disabled) { panelSessions.delete(token); return null; }
+    const row = activeUser(s.username);
+    if (!row) {
+      destroy(s.token);
+      return null;
+    }
     s.role = row.role;
-    s.lastSeen = Date.now();
-    return { token, ...s };
+    return s;
   }
 
   function requirePanelAdmin(req) {
@@ -326,18 +442,29 @@ function createSessionStore(options = {}) {
     return { ok: true, session: s };
   }
 
+  function destroy(token) {
+    if (!token) return;
+    sessions.delete(token);
+    panelSessions.delete(token);
+    if (db) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+  }
+
   function dropUserSessions(username) {
     for (const [t, s] of panelSessions) if (s.username === username) panelSessions.delete(t);
+    if (db) db.prepare("DELETE FROM sessions WHERE kind = 'panel' AND username = ?").run(username);
   }
 
   function adminCount() {
-    return sessions.size;
+    if (!db) return sessions.size;
+    const row = db.prepare('SELECT COUNT(*) AS c FROM sessions WHERE expires_ms > ?').get(Date.now());
+    return row ? row.c : 0;
   }
 
-  /* Evita que os mapas de sessão cresçam para sempre. */
+  /* Evita que sessões antigas cresçam para sempre. */
   function sweep(now = Date.now()) {
     for (const [k, v] of sessions) if (!v || v.expires < now) sessions.delete(k);
     for (const [k, v] of panelSessions) if (!v || v.expires < now) panelSessions.delete(k);
+    if (db) db.prepare('DELETE FROM sessions WHERE expires_ms < ?').run(now);
   }
 
   return {
@@ -348,6 +475,7 @@ function createSessionStore(options = {}) {
     createPanelSession,
     getPanelSession,
     requirePanelAdmin,
+    destroy,
     dropUserSessions,
     adminCount,
     sweep,
@@ -357,6 +485,6 @@ function createSessionStore(options = {}) {
 module.exports = {
   json, parseCookies, isOriginAllowed, applyCors, securityHeaders,
   cookieSecure, panelCookieHeader, adminCookieHeader, readBody, readJson,
-  createFailLimiter, createBurstLimiter, createLimits,
+  createFailLimiter, createBurstLimiter, createAccountLimiter, createLimits,
   createSecurity, WRITE_METHODS, createSessionStore,
 };

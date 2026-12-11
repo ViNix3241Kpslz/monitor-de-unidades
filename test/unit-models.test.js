@@ -78,20 +78,20 @@ test('usuários: cria, atualiza senha/perfil e protege os padrões', () => {
   try {
     const { users } = app.store;
     const created = users.create({
-      name: 'Fulano de Tal', username: 'fulano.tal', role: 'viewer', password: 'senha123',
+      name: 'Fulano de Tal', username: 'fulano.tal', role: 'viewer', password: 'SenhaForte#2026',
     });
     assert.equal(created.username, 'fulano.tal');
     assert.equal(created.role, 'viewer');
-    assert.equal(users.authenticate('fulano.tal', 'senha123').ok, true);
+    assert.equal(users.authenticate('fulano.tal', 'SenhaForte#2026').ok, true);
 
     assert.throws(() => users.create({
-      name: 'Outro Fulano', username: 'fulano.tal', role: 'viewer', password: 'senha123',
+      name: 'Outro Fulano', username: 'fulano.tal', role: 'viewer', password: 'SenhaForte#2026',
     }), /já existe/);
 
-    const updated = users.update('fulano.tal', { role: 'admin', password: 'outraSenha9' }, 'admin');
+    const updated = users.update('fulano.tal', { role: 'admin', password: 'OutraForte#2026' }, 'admin');
     assert.equal(updated.role, 'admin');
-    assert.equal(users.authenticate('fulano.tal', 'senha123').ok, false);
-    assert.equal(users.authenticate('fulano.tal', 'outraSenha9').ok, true);
+    assert.equal(users.authenticate('fulano.tal', 'SenhaForte#2026').ok, false);
+    assert.equal(users.authenticate('fulano.tal', 'OutraForte#2026').ok, true);
 
     assert.throws(() => users.remove('admin', 'fulano.tal'), /padrão/);
     assert.throws(() => users.remove('fulano.tal', 'fulano.tal'), /conectado/);
@@ -108,7 +108,7 @@ test('usuários: domínio normalizado e exportação/importação', () => {
     assert.equal(users.normalizePanelDomain('maria@corp.local'), 'maria');
     assert.throws(() => users.cleanPanelDomain('nome com espaço'), /Conta do domínio inválida/);
 
-    users.create({ name: 'Maria Silva', username: 'maria.silva', password: 'abcd', domain: 'CORP\\maria.silva' });
+    users.create({ name: 'Maria Silva', username: 'maria.silva', password: 'MariaForte#2026', domain: 'CORP\\maria.silva' });
     const exported = users.exportRows();
     const maria = exported.find(u => u.username === 'maria.silva');
     assert.ok(maria.passwordHash.startsWith('scrypt$'));

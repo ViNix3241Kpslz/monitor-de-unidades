@@ -56,7 +56,7 @@ function resetAdminPassword() {
 /* --------------------------- Base de Caieiras --------------------------- */
 function seedCaieiras() {
   const DB_PATH = path.join(__dirname, 'banco.db');
-  const BASE = require('../app/base-caieiras.js');
+  const BASE = require('../public/app/base-caieiras.js');
 
   if (!Array.isArray(BASE) || !BASE.length) {
     console.error('Base de Caieiras vazia ou inválida.');

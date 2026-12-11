@@ -1,0 +1,12 @@
+# Normaliza o texto no repositório: LF por padrão, CRLF nos scripts Windows.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff2 binary
+# Biblioteca de terceiros: o hash é verificado no CI, não altere.
+public/vendor/xlsx.full.min.js -text

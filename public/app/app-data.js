@@ -53,7 +53,7 @@
       el.classList.add('off');
       el.textContent = '📴 Servidor offline';
       el.removeAttribute('href');
-      el.title = 'Servidor do banco não encontrado. Abra o atalho iniciar-servidor.bat nesta pasta para ligar o servidor e o banco.';
+      el.title = 'Servidor do banco não encontrado. Abra o atalho scripts\\windows\\iniciar-servidor.bat nesta pasta para ligar o servidor e o banco.';
     }
     if (!canEdit()) {
       el.removeAttribute('href');

@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* =========================================================================
    Banco de dados: esquema, migrações, abertura com recuperação e limpeza.
    -------------------------------------------------------------------------
@@ -93,6 +93,18 @@ const SCHEMA_SQL = `
     name       TEXT NOT NULL,
     applied_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash   TEXT PRIMARY KEY,
+    kind         TEXT NOT NULL,
+    username     TEXT NOT NULL DEFAULT '',
+    role         TEXT NOT NULL DEFAULT '',
+    expires_ms   INTEGER NOT NULL,
+    created_ms   INTEGER NOT NULL,
+    last_seen_ms INTEGER NOT NULL,
+    remember     INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS ix_sessions_expires ON sessions(expires_ms);
+  CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions(kind, username);
   CREATE TABLE IF NOT EXISTS panel_users (
     username      TEXT PRIMARY KEY,
     name          TEXT NOT NULL,

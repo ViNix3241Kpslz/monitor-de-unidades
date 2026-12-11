@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* =========================================================================
    Relatórios: resumo diário, histórico, incidentes e quedas.
    -------------------------------------------------------------------------
@@ -441,4 +441,3 @@ module.exports = {
   createDailyReport, createHistoryReport, createIncidentsReport,
   createOutageReport, createReports,
 };
-

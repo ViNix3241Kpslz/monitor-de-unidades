@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* =========================================================================
    Migrações versionadas do banco SQLite.
    -------------------------------------------------------------------------
@@ -195,6 +195,26 @@ const MIGRATIONS = [
       for (const u of seed) {
         insert.run(u.username, u.name, u.role, u.icon, `sha256$${u.salt}$${u.hash}`, now, now);
       }
+    },
+  },
+  {
+    version: 5,
+    name: 'sessoes-no-banco',
+    up(handle) {
+      handle.exec(`
+        CREATE TABLE IF NOT EXISTS sessions (
+          token_hash   TEXT PRIMARY KEY,
+          kind         TEXT NOT NULL,
+          username     TEXT NOT NULL DEFAULT '',
+          role         TEXT NOT NULL DEFAULT '',
+          expires_ms   INTEGER NOT NULL,
+          created_ms   INTEGER NOT NULL,
+          last_seen_ms INTEGER NOT NULL,
+          remember     INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS ix_sessions_expires ON sessions(expires_ms);
+        CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions(kind, username);
+      `);
     },
   },
 ];

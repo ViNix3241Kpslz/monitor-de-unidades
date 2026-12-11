@@ -8,12 +8,12 @@ test('banco em memória aplica o esquema e todas as migrações', () => {
   const db = openDatabase(':memory:', { logger: silentLogger });
   try {
     const versions = db.prepare('SELECT version, name FROM schema_version ORDER BY version').all();
-    assert.deepEqual(versions.map(v => v.version), [1, 2, 3, 4]);
+    assert.deepEqual(versions.map(v => v.version), [1, 2, 3, 4, 5]);
     assert.ok(versions.some(v => v.name === 'usuarios-do-painel'));
 
     // Rodar de novo não reaplica nem falha.
     runMigrations(db, { dbPath: ':memory:', logger: silentLogger });
-    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM schema_version').get().c, 4);
+    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM schema_version').get().c, 5);
   } finally { db.close(); }
 });
 
@@ -57,5 +57,48 @@ test('removeOrphanHistory limpa registros sem IP correspondente', () => {
     const removed = removeOrphanHistory(db, silentLogger);
     assert.deepEqual(removed, { checks: 1, hourly: 1, incidents: 1 });
     assert.equal(db.prepare('SELECT COUNT(*) AS c FROM checks').get().c, 0);
+  } finally { db.close(); }
+});
+
+
+test('sessões ficam no SQLite e sobrevivem a um novo store (3.10)', () => {
+  const { createSessionStore } = require('../servidor/http');
+  const db = openDatabase(':memory:', { logger: silentLogger });
+  try {
+    const users = { findByUsername: (u) => ({ username: u, role: 'admin', disabled: false }) };
+    const a = createSessionStore({ db, users, sessionMs: 60000 });
+    const token = a.createPanelSession('admin', 'admin', true);
+    const req = { headers: { cookie: `psid=${token}` } };
+
+    const b = createSessionStore({ db, users, sessionMs: 60000 });
+    assert.equal(b.getPanelSession(req).username, 'admin');
+    /* Sessão admin do painel também vale para as rotas /api/admin/*. */
+    assert.equal(b.getSession(req).role, 'admin');
+
+    const sid = b.createSession();
+    assert.equal(b.getSession({ headers: { cookie: `sid=${sid}` } }).token, sid);
+
+    b.destroy(token);
+    assert.equal(a.getPanelSession(req), null);
+    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM sessions').get().c, 1);
+  } finally { db.close(); }
+});
+
+test('usuário bloqueado perde a sessão do painel e o acesso admin na hora', () => {
+  const { createSessionStore } = require('../servidor/http');
+  const db = openDatabase(':memory:', { logger: silentLogger });
+  try {
+    let disabled = false;
+    const users = {
+      findByUsername: () => ({ username: 'admin', role: 'admin', disabled }),
+    };
+    const store = createSessionStore({ db, users, sessionMs: 60000 });
+    const token = store.createPanelSession('admin', 'admin', false);
+    const req = { headers: { cookie: `psid=${token}` } };
+
+    assert.equal(store.getSession(req).role, 'admin');
+    disabled = true;
+    assert.equal(store.getSession(req), null);
+    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM sessions').get().c, 0);
   } finally { db.close(); }
 });

@@ -3,9 +3,9 @@
 Documento único que substitui os antigos arquivos `docs/adr/0001`–`0008`. As
 decisões continuam válidas, exceto quando indicado como substituídas.
 
-## 0001 — Sem dependências npm
+## 0001 — Sem dependências npm de runtime
 
-- **Status:** aceito
+- **Status:** aceito (ajustado pela ADR 0015)
 - **Data:** 2026-12-08
 
 ### Contexto
@@ -14,15 +14,19 @@ garantido à internet nem permissão para instalar pacotes. A avaliação técni
 previsibilidade de build e menos superfície de suprimentos.
 
 ### Decisão
-Manter o projeto em **Node.js puro + `node:sqlite`**, sem `dependencies` ou
-`dev-dependencies`. Utilitários de terceiros que já vêm prontos para o navegador
-(SheetJS) ficam versionados em `vendor/`.
+Manter o projeto em **Node.js puro + `node:sqlite`**, sem `dependencies` de
+runtime. Ferramentas de desenvolvimento (ESLint e cobertura de testes) podem
+ficar em `devDependencies` e não são necessárias para executar o sistema (ADR
+0015). Utilitários de terceiros que já vêm prontos para o navegador (SheetJS)
+ficam versionados em `public/vendor/`.
 
 ### Consequências
-- Não há `npm install`; o pacote roda com o `node.exe` incluído.
-- A checagem estática é feita com `node --check` (`npm run check`).
-- Qualquer nova biblioteca precisa de justificativa e revisão de licença/segurança;
-  preferir implementações pequenas e testáveis.
+- O pacote roda com o `node.exe` incluído, sem `npm install`.
+- `npm install` só é necessário para lint/cobertura no desenvolvimento e na CI.
+- A checagem estática usa `node --check` (`npm run check`) e, opcionalmente,
+  `npm run lint`.
+- Qualquer nova biblioteca de runtime precisa de justificativa e revisão de
+  licença/segurança; preferir implementações pequenas e testáveis.
 
 ## 0002 — Login e usuários do painel no servidor
 
@@ -270,3 +274,118 @@ Na mesma revisão, remover resíduos de código morto: a lista `ROUTE_MODULES`
 - Nenhuma rota de API foi removida: as consultas usadas pela TV continuam em uso
   pelo painel e pelo relatório.
 - A suíte de testes segue cobrindo a lista explícita de arquivos servidos.
+
+## 0011 — Leitura da API exige sessão
+
+- **Status:** aceito
+- **Data:** 2026-12-11
+
+### Contexto
+A avaliação 3.10 (A1) mostrou que `GET /api/units`, `/api/history` e afins
+respondiam sem login. O inventário de IPs e a disponibilidade das unidades
+formavam um mapa pronto de reconhecimento da rede municipal.
+
+### Decisão
+Toda rota `/api/*` nasce fechada e passa por uma allowlist explícita
+(`PUBLIC_API`) com apenas: `/api/health`, `/api/status` mínimo, `/api/metrics`
+e as rotas de login/logout/sessão. O resto exige cookie `psid`, `sid` admin ou
+token do add-in. `/api/status` público devolve só versão/hora; contadores e
+coletor aparecem apenas com sessão.
+
+### Consequências
+- Esquecer uma rota nova resulta em `401`, não em exposição.
+- Integrações antigas que liam a API sem login precisam de sessão ou
+  `MONITOR_ADDIN_TOKEN` (documentado em `docs/api.md`).
+- A tela de login continua funcionando porque só usa as rotas públicas.
+
+## 0012 — Sessões no SQLite e login do admin unificado
+
+- **Status:** aceito
+- **Data:** 2026-12-11
+
+### Contexto
+As sessões ficavam em `Map` na memória: reiniciar o servidor desconectava
+todos e o sistema não podia rodar em mais de um processo. O `admin.html` tinha
+senha própria e cookie `sid`, separado do painel (`psid`).
+
+### Decisão
+Guardar as sessões na tabela `sessions` (migração 5) com hash SHA-256 do token,
+tipo, usuário, perfil e expiração. O login do `admin.html` aceita a conta admin
+do painel (com fallback para a senha legada) e cria `psid` **e** `sid`; uma
+sessão admin do painel também vale para `/api/admin/*`. Trocar a senha no admin
+atualiza as duas credenciais.
+
+### Consequências
+- Sessões sobrevivem a reinícios e podem ser revogadas no banco.
+- O logout do admin encerra os dois cookies.
+- A senha legada do `admin.html` continua válida até a primeira troca.
+- A tabela cresce com expiração; o `sweep()` remove as vencidas.
+
+## 0013 — Operação: métricas, backup e retenção
+
+- **Status:** aceito
+- **Data:** 2026-12-11
+
+### Contexto
+Faltava responder “quem monitora o monitor”, não havia backup agendado e a
+auditoria crescia sem prazo (LGPD).
+
+### Decisão
+- `/api/metrics` em formato Prometheus; sem `MONITOR_METRICS_TOKEN`, só loopback.
+- Backup diário com `VACUUM INTO` após `MONITOR_BACKUP_HOUR`, retenção de
+  `MONITOR_BACKUP_RETENTION_DAYS` e registro na auditoria.
+- Limpeza de auditoria conforme `MONITOR_AUDIT_RETENTION_DAYS`.
+- Alerta de coleta parada (3× o intervalo) pelo webhook, uma vez por hora.
+
+### Consequências
+- Prometheus/Zabbix/cron podem alertar quando a coleta ou o processo pararem.
+- Backup no mesmo disco não substitui cópia externa; o teste trimestral de
+  restauração está em `docs/operacao.md`.
+- O prazo da auditoria precisa ser acordado com o DPO.
+
+## 0014 — Páginas em `public/` e `.bat` em `scripts/windows/`
+
+- **Status:** aceito
+- **Data:** 2026-12-11
+
+### Contexto
+A raiz do repositório misturava páginas, scripts Windows e documentos. O
+servidor entregava arquivos a partir da raiz, com uma lista de permitidos.
+
+### Decisão
+Mover `index.html`, `admin.html`, `relatorio.html`, `app/` e `vendor/` para
+`public/`, que passa a ser a única raiz estática. Os `.bat` de operação vão
+para `scripts/windows/` e calculam a raiz do projeto com `%~dp0..\..`.
+
+### Consequências
+- O que é servido ao navegador fica separado do código e dos scripts.
+- `config.PUBLIC_DIR` substitui `config.ROOT` no servidor estático; o Docker
+  copia apenas `public/`.
+- Atalhos antigos na área de trabalho precisam apontar para o novo caminho.
+
+## 0015 — ESLint e cobertura como ferramentas de desenvolvimento
+
+- **Status:** aceito
+- **Data:** 2026-12-11
+
+### Contexto
+A avaliação 3.10 apontou ausência de linter e de medição de cobertura. O
+sistema precisa continuar rodando em máquinas Windows sem internet, apenas com
+o `node.exe` e o banco SQLite.
+
+### Decisão
+Adicionar **ESLint** como `devDependency` e os scripts `lint` e
+`test:coverage`. O runtime continua sem dependências npm: `npm start`, o
+Docker e o pacote Windows não executam `npm install`. O `package-lock.json` é
+versionado para reprodutibilidade da CI, e as actions do GitHub são fixadas
+por SHA.
+
+### Consequências
+- Desenvolvedores e CI rodam `npm ci`; a instalação de produção não.
+- `npm test` e `npm run check` continuam funcionando sem dependências
+  instaladas (apenas `node`).
+- O ESLint pega `no-undef`, chaves duplicadas e código inalcançável; os
+  scripts clássicos do painel mantêm `no-undef` desligado por compartilharem
+  escopo global.
+- A atualização do SheetJS continua manual, com SHA-256 verificado no
+  `scripts/check.js`.
