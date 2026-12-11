@@ -389,3 +389,46 @@ por SHA.
   escopo global.
 - A atualização do SheetJS continua manual, com SHA-256 verificado no
   `scripts/check.js`.
+
+## 0016 — Testes de navegador com Playwright
+
+- **Status:** aceito
+- **Data:** 2026-12-11
+
+### Contexto
+A suíte cobre API e funções puras, mas não prova que login, painel e
+`admin.html` continuam funcionando no navegador. A avaliação sugeriu testes de
+ponta a ponta para os fluxos críticos.
+
+### Decisão
+Usar **Playwright** (`@playwright/test`) como segunda devDependency. O job
+`e2e` da CI sobe uma instância isolada (`e2e/start-server.js`, banco temporário
+e porta própria), instala o Chromium e roda três fluxos: login/logout do
+painel, leitura sem sessão retornando 401 e login do `admin.html`. As animações
+são desligadas no teste para evitar instabilidade de clique.
+
+### Consequências
+- `npm test` continua sem dependências; `npm run test:e2e` exige
+  `npm ci` e `npm run test:e2e:install`.
+- O pacote Windows e a imagem Docker não carregam navegador nem Playwright.
+- Falhas guardam trace, screenshot e vídeo em `test-results/` por 7 dias.
+
+## 0017 — Licença MIT
+
+- **Status:** aceito
+- **Data:** 2026-12-11
+
+### Contexto
+O `package.json` declarava `UNLICENSED`, mas o repositório é público. A
+avaliação apontou a inconsistência e sugeriu uma licença de software público.
+
+### Decisão
+Adotar **MIT**, com copyright dos contribuidores do projeto. O titular pode ser
+ajustado pelo órgão sem mudar os termos.
+
+### Consequências
+- Uso, cópia, modificação e redistribuição são permitidos, mantendo o aviso de
+  copyright e sem garantia.
+- `LICENSE` acompanha o repositório e o pacote Windows.
+- Se o órgão exigir reciprocidade, a licença pode ser trocada (por exemplo,
+  GPL-3.0) em uma decisão posterior.

@@ -14,10 +14,13 @@
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
     "test:unit": "node --test --test-concurrency=1 \"test/unit-*.test.js\"",
     "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage \"test/**/*.test.js\"",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install chromium",
     "lint": "eslint .",
     "check": "node scripts/check.js"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "eslint": "^10.16.0"
   },
   "keywords": [
@@ -26,5 +29,5 @@
     "sqlite",
     "unidades"
   ],
-  "license": "UNLICENSED"
+  "license": "MIT"
 }

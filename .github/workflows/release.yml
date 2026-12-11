@@ -44,7 +44,7 @@ jobs:
           mkdir -p dist/monitor
           cp -r servidor public docs docker office-addin dist/monitor/
           cp package.json package-lock.json \
-             README.md CHANGELOG.md SEGURANCA.md DEPLOY-DOCKER.md CONTRIBUTING.md \
+             README.md CHANGELOG.md SEGURANCA.md DEPLOY-DOCKER.md CONTRIBUTING.md LICENSE \
              .env.example .dockerignore .editorconfig .gitignore \
              Dockerfile docker-compose.yml dist/monitor/
           mkdir -p dist/monitor/scripts/windows

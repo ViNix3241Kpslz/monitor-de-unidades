@@ -3,7 +3,8 @@
 ## Requisitos
 
 - Node.js **24+** (o Docker usa `node:24-bookworm-slim`).
-- Nenhuma dependência de runtime. Só para desenvolvimento: `npm ci` (ESLint).
+- Nenhuma dependência de runtime. Só para desenvolvimento: `npm ci`
+  (ESLint e Playwright).
 
 ## Rodar localmente
 
@@ -13,6 +14,8 @@ npm start                 # http://127.0.0.1:8787
 npm test                  # integração + unitários
 npm run test:unit
 npm run test:coverage
+npm run test:e2e:install  # baixa o Chromium do Playwright (uma vez)
+npm run test:e2e          # login, painel, admin.html e leitura sem sessão
 npm run check             # sintaxe, teto de 500 linhas, assets, hash do SheetJS
 npm run lint
 ```

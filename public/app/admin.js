@@ -283,7 +283,7 @@
     const current = $('#pwCurrent').value;
     const next = $('#pwNext').value;
     if (next !== $('#pwConfirm').value) { toast('A confirmação não confere.', 'warn'); return; }
-    if (next.length < 6) { toast('A nova senha precisa ter ao menos 6 caracteres.', 'warn'); return; }
+    if (next.length < 10) { toast('A nova senha precisa ter ao menos 10 caracteres.', 'warn'); return; }
     try {
       await api('/api/admin/password', { method: 'POST', body: JSON.stringify({ current, next }) });
       ['#pwCurrent', '#pwNext', '#pwConfirm'].forEach(s => { $(s).value = ''; });

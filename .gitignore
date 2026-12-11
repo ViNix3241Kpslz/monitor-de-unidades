@@ -7,6 +7,11 @@ dist/
 *.tmp
 diagnostico.txt
 
+# Testes de navegador (Playwright)
+playwright-report/
+test-results/
+blob-report/
+
 # Relatório de auditoria de segurança (não versionar)
 AVALIACAO-TECNICA*.md
 

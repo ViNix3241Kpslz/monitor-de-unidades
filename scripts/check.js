@@ -9,10 +9,11 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const DIRS = ['servidor', 'public/app', 'office-addin', 'test', 'scripts', 'docs'];
+const DIRS = ['servidor', 'public/app', 'office-addin', 'test', 'scripts', 'docs', 'e2e'];
 const ROOT_FILES = [
   'public/index.html', 'public/admin.html', 'public/relatorio.html',
   'README.md', 'SEGURANCA.md', 'DEPLOY-DOCKER.md', 'CHANGELOG.md', 'CONTRIBUTING.md',
+  'playwright.config.js',
 ];
 const SKIP = new Set(['node_modules', '.git', 'backups', 'vendor', 'certs']);
 const TEXT_EXT = new Set(['.js', '.css', '.html', '.md']);

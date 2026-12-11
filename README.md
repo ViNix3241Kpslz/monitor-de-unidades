@@ -72,6 +72,7 @@ public/app/      Módulos do painel (scripts clássicos, ordem no index.html)
 public/vendor/   SheetJS 0.20.3 (com hash verificado no CI)
 scripts/windows/ Atalhos .bat de operação no Windows
 test/            Testes de integração e unitários (node:test)
+e2e/             Testes de navegador (Playwright)
 office-addin/    Add-in do Excel
 docker/          Scripts de instalação/migração no Windows
 docs/            Manual, API, operação e ADRs
@@ -86,6 +87,7 @@ public/relatorio.html   Relatório imprimível/PDF
 npm test            # suíte completa (integração + unitários)
 npm run test:unit   # apenas funções puras/modelos
 npm run test:coverage
+npm run test:e2e    # navegador real (requer `npm run test:e2e:install`)
 npm run check       # sintaxe + teto de 500 linhas + assets órfãos
 npm run lint        # ESLint (devDependency)
 ```
@@ -104,6 +106,6 @@ Detalhes e pendências em [`SEGURANCA.md`](SEGURANCA.md).
 
 ## Licença
 
-`UNLICENSED` — software interno. A licença definitiva (por exemplo, software
-público) é uma decisão do órgão; enquanto não houver definição, o código não
-deve ser redistribuído como software livre.
+MIT — software público. Veja [`LICENSE`](LICENSE). O copyright pertence aos
+contribuidores do projeto; o órgão pode ajustar o titular mantendo a mesma
+licença.

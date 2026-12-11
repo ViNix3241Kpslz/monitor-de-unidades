@@ -48,7 +48,7 @@ module.exports = [
     ignores: ['public/vendor/**', 'node_modules/**', 'backups/**', 'office-addin/certs/**'],
   },
   {
-    files: ['servidor/**/*.js', 'test/**/*.js', 'scripts/**/*.js', 'office-addin/**/*.js'],
+    files: ['servidor/**/*.js', 'test/**/*.js', 'scripts/**/*.js', 'office-addin/**/*.js', 'e2e/**/*.js', 'playwright.config.js'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'commonjs',

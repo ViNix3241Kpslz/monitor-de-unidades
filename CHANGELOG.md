@@ -21,6 +21,7 @@ Versionamento semântico a partir da 3.9.
 
 ### Adicionado
 
+- Licença **MIT** (`LICENSE`) e versão do Node fixada em `.nvmrc`/`.node-version`.
 - Sessões persistidas no SQLite (migração 5), sobrevivendo a reinícios.
 - Login do `admin.html` unificado com a conta admin do painel (cookie `psid`
   criado junto com `sid`).
@@ -28,6 +29,8 @@ Versionamento semântico a partir da 3.9.
 - Backup diário consistente (`VACUUM INTO`), retenção de cópias e de auditoria
   (LGPD), com variáveis `MONITOR_BACKUP_*` e `MONITOR_AUDIT_RETENTION_DAYS`.
 - ESLint (devDependency), cobertura de testes e scripts `lint`/`test:coverage`.
+- Testes de navegador com Playwright (`npm run test:e2e`): login, painel,
+  `admin.html` e leitura sem sessão; job próprio na CI.
 - CI com Dependabot, CodeQL, Trivy, ações fixadas por SHA e publicação no GHCR
   em tags `v*`.
 - Documentação separada: `CHANGELOG.md`, `docs/manual-usuario.md`,
