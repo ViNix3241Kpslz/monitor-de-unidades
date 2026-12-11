@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Monitor de Unidades — imagem sem dependências npm (Node + SQLite embutido).
-FROM node:24-bookworm-slim
+FROM node:25-bookworm-slim
 
 # iputils-ping fornece o ICMP nativo; ldap-utils habilita a consulta opcional
 # ao domínio; ca-certificates permite webhooks HTTPS.
