@@ -22,4 +22,4 @@ jobs:
       - uses: github/codeql-action/init@61cd654b0ac758aa1152c5dc14394473d3a4dce9 # v3
         with:
           languages: javascript-typescript
-      - uses: github/codeql-action/analyze@61cd654b0ac758aa1152c5dc14394473d3a4dce9 # v3
+      - uses: github/codeql-action/analyze@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3
